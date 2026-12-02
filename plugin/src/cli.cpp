@@ -10,6 +10,7 @@
 //   itemxl-cli unpack <.bundle> <out folder>       every file of a bundle (tests)
 //   itemxl-cli pack <folder> <content folder>      a folder of loose files as blob0.bundle + metadata.store (tests)
 //   itemxl-cli extract <out folder> <depot path>... files of the game's own bundles (tests)
+//   itemxl-cli version                             ItemXL's version
 //
 // For writing YAML files (the game's own records, no mods):
 //   itemxl-cli show <name> [--tag item] [--lang de]       a record as the game has it, every copy with its file
@@ -30,6 +31,7 @@
 
 #include "browse.hpp"
 #include "itemxl.hpp"
+#include "version.hpp"
 
 using namespace itemxl;
 
@@ -71,7 +73,8 @@ static const char* USAGE =
     "  build [--mods <folder>] [--dlc <folder>] [--settings <mods.settings>] [--out <folder>] [--force]\n"
     "        [--tw3se-items <tw3se_items.xml>]\n"
     "  import <.bundle>\n"
-    "  retarget <in> <out> <old path>=<new path> ...\n";
+    "  retarget <in> <out> <old path>=<new path> ...\n"
+    "  version\n";
 
 // ---- the game folder, when --game is not given ----
 static bool is_game(const std::string& dir) {
@@ -142,6 +145,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::string cmd = argv[1];
+    if (cmd == "version") { std::printf("ItemXL %s\n", ITEMXL_VERSION); return 0; }
     // the fewest arguments of the commands that read argv[2..] themselves
     static const std::map<std::string, int> NEEDS = {{"yaml", 3}, {"reddlc", 4}, {"roundtrip", 3}, {"cr2w", 4},
                                                      {"xbm", 7}, {"import", 3}, {"unpack", 4}, {"pack", 4},
@@ -394,7 +398,7 @@ int main(int argc, char** argv) {
         if (!loaded.empty()) {
             opt.live = opt.force = true;
             BuildResult r = build(opt);
-            LiveDelta d = live_delta(bundle_files(loaded), r.files);
+            LiveDelta d = live_delta(bundle_files(loaded), r.files, r.game_files);
             std::string out = arg(argc, argv, "--delta", "");
             if (!out.empty()) write_file(out, d.xml.data(), d.xml.size());
             std::printf("records: %d\n", d.records);

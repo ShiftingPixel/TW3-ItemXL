@@ -6,8 +6,8 @@ Every build writes `<game>\Mods\mod00000_ItemXL\itemxl_report.txt`. It starts wi
 needs attention.
 
 ```
-ItemXL 1.1.0 build 2026-11-24 12:00:00  (0.7s)
-TW3SE 1.4.2 (interface 29), game build 6adfbd7a
+ItemXL 1.2.0 build 2026-12-02 12:00:00  (0.6s)
+TW3SE 1.4.5 (interface 29), game build 6b070671
 
 [import] modSomeOldMod: 12 records from whole-file overrides
 [delta]  modMyMod: itemxl\my_mod.yaml (4 records)
@@ -72,7 +72,20 @@ ItemXL shows these notices in the game, in English:
 |---|---|
 | `ItemXL: Items in this save no longer exist: <items>` | about two seconds after a save is loaded, when it holds items the game no longer knows (a mod was removed or an item renamed) |
 | `ItemXL: Changes from <mods> could not be applied. See itemxl_report.txt` | about two seconds after a save is loaded, when the last build had errors; once per build and save. Warnings only go to the report |
-| `ItemXL: <name> updated` or `ItemXL: <n> entries updated` | when a change was loaded while the game runs (see below) |
+| `ItemXL: <name> updated` or `ItemXL: <n> entries updated` | when a change was loaded while the game runs (see below); not for changed names and descriptions alone |
+
+## The TW3SE log
+
+`<game>\bin\x64_dx12\tw3se\tw3se.log` has ItemXL's lines, all starting with `[ItemXL]`:
+
+```
+12:00:00.231 [ItemXL] ItemXL 1.2.0, TW3SE 1.4.5 (interface 29), game build 6b070671
+12:00:01.843 [ItemXL] vanilla: 597 definition files
+12:00:02.929 [ItemXL] built: 51 files, 0 conflicts, 0 errors (2.6s: ...)
+```
+
+Lines with `live:` come from [changes while the game runs](#changes-while-the-game-runs). Errors of the game's script
+compiler are in the same log ("compiler ERROR"), which is where a mistake in `itemxl.ws` or a script mod shows.
 
 ## The TW3SE console
 
@@ -86,23 +99,26 @@ command:
 | `/itemxl report` | the report from `CONFLICTS` on |
 | `/itemxl show <name>` | a record as the game reads it now, every copy with its file (takes a few seconds) |
 | `/itemxl reload` | build now and load what changed into the running game |
-| `/itemxl live off` | stop watching for changes until the next start (`/itemxl live on` turns it on again) |
+| `/itemxl live off` | stop watching for changes until the next start (`/itemxl live on` turns it on again; `live=0` in `ItemXL.ini` keeps it off from the start) |
 
 The game's own debug console (`~`) is a different console; ItemXL's commands are not available there.
 
 ## Changes while the game runs
 
-With TW3SE 1.4.0 or later, ItemXL watches the mods' YAML files while the game runs. Save one, and about two
-seconds later the changed records are in the game: ItemXL builds in the background, compares the result with what
-the game loaded at the start, and loads only the records that differ. The game shows "ItemXL: ItemXL Example
-Blade updated", or "ItemXL: 3 entries updated" when more changed; the TW3SE log names the records, and the report is
-written again.
+With TW3SE 1.4.0 or later, ItemXL watches the mods' YAML files while the game runs. Save one, and a few seconds
+later the changed records are in the game: ItemXL builds in the background, compares the result with what the game
+loaded at the start, and loads only the records that differ. The game shows "ItemXL: ItemXL Example Blade updated",
+or "ItemXL: 3 entries updated" when more changed; the TW3SE log names the records, and the report is written again.
 
 The watching is built so that it is never felt in the game, with any number of mods. It lists no folder while the
 game runs: it watches exactly the YAML files that were there at the start and asks once a second for the size and
 date of each, in a background thread of the lowest priority. A new YAML file or a new mod is seen at the next start
-or with `/itemxl reload`, which looks through the folders once. Should a look ever take longer than 100 ms, the
-watching stops for the session and the TW3SE log says so; `/itemxl reload` still works then.
+or with `/itemxl reload`, which looks through the folders once. What counts is the CPU time a look uses, not how
+long it waits: while the game loads, the thread of the lowest priority waits, and that costs the game nothing. Should
+three looks in a row each use more than 50 ms of CPU time (a slow drive, a mod manager's virtual file system), the
+watching stops for the session and the TW3SE log says so: "live: watching off for this session, 3 looks in a row at
+23 YAML file(s) cost 62 ms of CPU time or more; /itemxl reload still loads changes". `/itemxl reload` still works
+then. To keep the watching off from the start, set `live=0` in [`ItemXL.ini`](#settings).
 
 Some changes wait for the next start, and the TW3SE log says so:
 
@@ -112,8 +128,10 @@ Some changes wait for the next start, and the TW3SE log says so:
 - records that were removed, appearances, models, textures and icons
 - New Game Plus definitions (`items_plus`) change live only in a New Game Plus game; in another game they are left
   out, they are not needed there
-- names and descriptions (`$text`) are written at once; whether TW3SE shows them before the next start is not
-  certain
+- names and descriptions (`$text`) with TW3SE before 1.4.5: the text files are written at once, but the game shows
+  the new texts only from the next start. With TW3SE 1.4.5 or later the game shows them a few seconds
+  later, without a notice in the game; a menu that is open (the inventory, for example) shows them once it is opened
+  again
 
 The next start builds the output again as usual, with all changes in it.
 
@@ -131,5 +149,29 @@ end)
 ```
 
 C++ plugins listen with `RegisterOnMessage`, scripts with `TW3SE_Receive("itemxl.live")`.
+
+## Settings
+
+`ItemXL.ini` next to `ItemXL.dll`, section `[ItemXL]` (optional; without it everything is on):
+
+```ini
+[ItemXL]
+live=1
+```
+
+| Setting | Effect |
+|---|---|
+| `live=0` | no watching for changes while the game runs (above); `/itemxl reload` still loads changes once, and `/itemxl live on` starts the watching |
+
+Settings are read at the game start.
+
+## After a crash
+
+TW3SE writes `tw3se\out\crash_report_<date>.txt` at the next start, and since TW3SE 1.4.2 the call stack is in
+`tw3se.log` as well. ItemXL itself runs only at the start and, with live changes, in a background thread; what it
+leaves in the game is data: records, texts and models.
+
+To narrow it down, disable ItemXL mods one by one (the output is built again at the next start), or remove
+`ItemXL.dll` and `mod00000_ItemXL` together to test without ItemXL.
 
 Next: [Command-line tool](10-cli.md).

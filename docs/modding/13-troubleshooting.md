@@ -63,4 +63,9 @@ A script does not compile. The TW3SE log names the file and line. Common causes:
 - If nothing changed, ItemXL keeps the last output on purpose. Delete `Mods\mod00000_ItemXL\itemxl.stamp` to force a
   build.
 
+## The game crashes
+
+See [After a crash](09-report-and-console.md#after-a-crash). Disable ItemXL mods one by one to find the one that
+causes it, or remove `ItemXL.dll` and `mod00000_ItemXL` together to test without ItemXL.
+
 Next: [Examples](14-examples.md).

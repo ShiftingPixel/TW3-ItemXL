@@ -1225,6 +1225,14 @@ Value merge_file_deltas(const std::vector<std::pair<std::string, Value>>& per_fi
 
 // -------------------------------------------------------------- syntax ----
 
+bool yaml_tag_known(const std::string& name) {
+    static const char* const TAGS[] = {"append", "append-once", "prepend", "prepend-once", "remove", "scale", "offset",
+                                       "set", "append-from", "prepend-from"};
+    for (auto* t : TAGS)
+        if (name == t) return true;
+    return false;
+}
+
 static std::vector<Value> as_list(const Value& v) { return v.is_list() ? v.list : std::vector<Value>{v}; }
 
 static Value normalize_value(const Value& v) {

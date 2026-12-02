@@ -2,7 +2,7 @@
 
 ItemXL is a modding framework for The Witcher 3. It lets mods add items and make targeted changes to items, abilities, recipes, and loot through YAML files. ItemXL combines those changes when the game starts, so mods do not need to replace entire game definition files just to change a few values.
 
-ItemXL runs as a plugin for the [Witcher 3 Script Extender (TW3SE)](https://www.nexusmods.com/witcher3/mods/13837). It can also package an item's custom model, textures, and icon when the mod author supplies the required game resources.
+ItemXL runs as a plugin for the [Witcher 3 Script Extender (TW3SE)](https://www.nexusmods.com/witcher3/mods/13837). It can also package an item's custom model, textures, and icon when the mod author supplies the required game resources. It does for items, abilities, recipes, and loot what [UIXL](https://github.com/ShiftingPixel/TW3-UIXL) does for the interface.
 
 ## Download and installation
 
@@ -62,10 +62,9 @@ What changed in each version: [Changelog](CHANGELOG.md).
 
 - ItemXL does not create models or textures. It packs the ones a mod brings; see the [Witcher 3 REDkit documentation](https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit) for making them.
 - Changes to records take effect at the next game start, or while the game runs with TW3SE 1.4.0 or later
-  ([more](docs/modding/09-report-and-console.md#changes-while-the-game-runs)). Removed records, models, textures and
-  icons always wait for the next start.
+  ([more](docs/modding/09-report-and-console.md#changes-while-the-game-runs)). Names and descriptions change while the
+  game runs with TW3SE 1.4.5 or later. Removed records, models, textures and icons always wait for the next start.
 - Values that scripts change at runtime are outside ItemXL's merge and report.
-- Generated bundle and texture data is stored without compression, which uses additional disk space.
 
 ## Use of AI
 

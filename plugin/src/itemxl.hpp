@@ -39,12 +39,14 @@ bool write_file(const std::string& path, const void* data, size_t n);
 void make_dirs(const std::string& dir);
 // fn(0) .. fn(n-1) on `threads` threads (1: in order on this one); fn must only touch its own index's data
 void parallel_for(size_t n, const std::function<void(size_t)>& fn, unsigned threads);
-unsigned build_threads();   // the threads a build uses: the processor's, at most 8
+unsigned build_threads();   // the threads a build uses: every logical processor
 
 // ----------------------------------------------------------- compression ----
 
 // zlib stream (header + deflate); false when the output would pass `limit` bytes
 bool zlib_inflate(const uint8_t* src, size_t n, Bytes& out, size_t limit = (size_t)-1);
+// The largest file read from a bundle; a larger stated size is a damaged or made-up bundle, and would only cost memory
+const size_t MAX_FILE_SIZE = (size_t)256 << 20;
 bool lz4_block_decompress(const uint8_t* src, size_t n, Bytes& out, size_t size);
 
 // ---------------------------------------------------------------- bundle ----
@@ -58,10 +60,11 @@ struct BundleEntry {
 
 std::vector<BundleEntry> bundle_entries(const std::string& path);
 bool bundle_read(const BundleEntry& e, Bytes& out);
-bool is_definition_xml(const std::string& depot_path);
-bool is_definition_data(const std::string& depot_path, const Bytes& data);   // also checks the text below a DLC
 
 // ------------------------------------------------------------------- xml ----
+
+bool is_definition_xml(const std::string& depot_path);
+bool is_definition_data(const std::string& depot_path, const Bytes& data);   // also checks the text below a DLC
 
 struct Node {
     std::string tag;
@@ -117,6 +120,7 @@ struct Value {
 std::vector<Value> yaml_load_all(const std::string& text, std::string& error);
 Value yaml_resolve_scalar(const std::string& plain);   // plain scalar -> null/bool/int/float/str (YAML 1.1)
 std::string to_json(const Value& v);                     // for the tests
+bool yaml_tag_known(const std::string& name);   // the project's tags, without "!" (defined outside yaml.cpp)
 
 // ----------------------------------------------------------------- model ----
 
@@ -345,7 +349,9 @@ struct BuildResult {
     int files_written = 0, conflicts = 0, errors = 0;
     std::string report;          // text of itemxl_report.txt
     std::map<std::string, Bytes> files;   // live builds: depot path -> bytes of the output's content
+    std::map<std::string, Bytes> game_files;   // live builds: the game's own version of each written definitions file
     std::vector<std::string> yaml_files;  // every YAML file of the mods and of <game>\bin\itemxl the build looked at
+    int texts_written = 0;       // live builds: text files (tw3se\strings\<lang>.txt) whose content changed
 };
 
 // ------------------------------------------------------------------ live ----
@@ -361,7 +367,10 @@ struct LiveDelta {
     std::vector<std::pair<std::string, std::string>> keys_plus;
     std::vector<std::string> notes;   // what waits for the next start
 };
-LiveDelta live_delta(const std::map<std::string, Bytes>& before, const std::map<std::string, Bytes>& after);
+// game: the game's own version of a file the loaded output does not have (BuildResult::game_files); without it, every
+// record of such a file counts as new
+LiveDelta live_delta(const std::map<std::string, Bytes>& before, const std::map<std::string, Bytes>& after,
+                     const std::map<std::string, Bytes>& game = {});
 // every file of a bundle: depot path -> bytes (the output the game loaded at the start)
 std::map<std::string, Bytes> bundle_files(const std::string& bundle);
 

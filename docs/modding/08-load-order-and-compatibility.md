@@ -49,6 +49,22 @@ Enabled=1
 Priority=0
 ```
 
+## With and without a mod manager
+
+ItemXL needs nothing from a mod manager. It reads what the game itself sees when it starts: the folders in
+`<game>\Mods` and `Documents\The Witcher 3\mods.settings`. It writes its result into `<game>\Mods\mod00000_ItemXL`.
+
+- **Without a mod manager,** mods are folders in `<game>\Mods`, and `mods.settings` is written by hand or not at all.
+  Nothing else is needed.
+- **A mod manager that copies or links the mods into `<game>\Mods`** works the same way: ItemXL sees the deployed
+  folders.
+- **A mod manager with a virtual file system** shows the game, and ItemXL with it, a `Mods` folder put together from
+  its mods. ItemXL reads that folder like a real one. Where the files ItemXL writes end up is up to the manager; they
+  must be there again at the next start, or ItemXL builds them again.
+
+In every case the game has to read `mod00000_ItemXL` before the mods it was built from (above). Reading through a
+virtual file system can be slow; see [Changes while the game runs](09-report-and-console.md#changes-while-the-game-runs).
+
 ## Conflicts
 
 A conflict is two mods setting the same field of the same record to different values. The report lists each one and
@@ -99,6 +115,23 @@ The report lists every such case under "stacked / overridden changes".
 
 DLCs count wherever they are: in `<game>\dlc\`, or inside a mod's bundle in `Mods\` (the game finds a `.reddlc` in
 any bundle).
+
+## Mods that cannot work together
+
+ItemXL combines what it can; two mods that change the same value are a [conflict](#conflicts), and the report names
+the winner. An author who knows that a change of theirs does not fit another mod leaves it out when that mod is
+there, with [`$if: {not: {mod: modOther}}`](06-rules.md#if): for the whole file, one document or one record.
+
+## mod.io
+
+Mods installed through the game's own mod browser (mod.io) are not supported. ItemXL does not read them, so their
+records are not merged, and they can hide or replace what ItemXL builds.
+
+## Game updates
+
+ItemXL's changes are applied to the game's records as the installed game has them, so a patch that changes other
+values of a record is taken along. A record or field a YAML file names that no longer exists is reported (see
+[Report and console](09-report-and-console.md#the-report)); the other changes still go in.
 
 ## Script mods
 

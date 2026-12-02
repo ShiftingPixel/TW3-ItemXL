@@ -21,9 +21,9 @@ if exist "%APPDATA%\Python\Python314\site-packages\ziglang\zig.exe" (
 )
 
 echo building ItemXL.dll
-%ZIG% c++ %FLAGS% -shared -o out\ItemXL.dll %SRC% src\plugin.cpp -lshell32 -lole32 || exit /b 1
+%ZIG% c++ %FLAGS% -shared -o out\ItemXL.dll %SRC% src\plugin.cpp src\version.rc -lshell32 -lole32 || exit /b 1
 
 echo building itemxl-cli.exe
-%ZIG% c++ %FLAGS% -o out\itemxl-cli.exe %SRC% src\cli.cpp || exit /b 1
+%ZIG% c++ %FLAGS% -o out\itemxl-cli.exe %SRC% src\cli.cpp src\version.rc || exit /b 1
 
 echo done: out\ItemXL.dll, out\itemxl-cli.exe

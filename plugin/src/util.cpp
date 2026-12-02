@@ -71,18 +71,29 @@ uint64_t fnv1a64(const std::string& s) {
 }
 
 uint32_t crc32(const uint8_t* data, size_t n, uint32_t crc) {
-    struct Table { uint32_t v[256]; };
-    static const Table table = [] {             // a static local is initialised thread-safely
+    // slicing-by-8: eight tables, eight bytes per step (bundles of hundreds of MB); the same result as byte by byte
+    struct Table { uint32_t v[8][256]; };
+    static const Table table = [] {   // made once; thread-safe (a function-local static)
         Table t;
         for (uint32_t i = 0; i < 256; i++) {
             uint32_t c = i;
             for (int k = 0; k < 8; k++) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            t.v[i] = c;
+            t.v[0][i] = c;
         }
+        for (uint32_t i = 0; i < 256; i++)
+            for (int s = 1; s < 8; s++) t.v[s][i] = (t.v[s - 1][i] >> 8) ^ t.v[0][t.v[s - 1][i] & 0xFF];
         return t;
     }();
+    const auto& T = table.v;
     crc = ~crc;
-    for (size_t i = 0; i < n; i++) crc = table.v[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+        uint32_t a = crc ^ ((uint32_t)data[i] | (uint32_t)data[i + 1] << 8 | (uint32_t)data[i + 2] << 16 |
+                            (uint32_t)data[i + 3] << 24);
+        crc = T[7][a & 0xFF] ^ T[6][(a >> 8) & 0xFF] ^ T[5][(a >> 16) & 0xFF] ^ T[4][a >> 24] ^
+              T[3][data[i + 4]] ^ T[2][data[i + 5]] ^ T[1][data[i + 6]] ^ T[0][data[i + 7]];
+    }
+    for (; i < n; i++) crc = T[0][(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
     return ~crc;
 }
 
@@ -123,9 +134,12 @@ void make_dirs(const std::string& dir) {
     std::filesystem::create_directories(u8path(dir), ec);
 }
 
+// every logical processor: the build runs while the game's main thread waits for it (plugin load, before the engine
+// starts), and that thread works along in parallel_for. Measured (10 cores, 16 logical): 1 thread 17 s, 8 threads
+// 2.7 s, 16 threads 2.2 s
 unsigned build_threads() {
     unsigned n = std::thread::hardware_concurrency();
-    return n == 0 ? 1 : n > 8 ? 8 : n;
+    return n == 0 ? 1 : n;
 }
 
 void parallel_for(size_t n, const std::function<void(size_t)>& fn, unsigned threads) {
@@ -142,5 +156,6 @@ void parallel_for(size_t n, const std::function<void(size_t)>& fn, unsigned thre
     work();
     for (auto& t : pool) t.join();
 }
+
 
 }  // namespace itemxl

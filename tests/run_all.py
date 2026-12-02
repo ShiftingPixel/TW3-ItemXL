@@ -4,11 +4,12 @@ r"""All ItemXL tests in one run.
     python tests/run_all.py --build    builds the plugin and the CLI first (plugin/build.bat)
 
 Steps:
-  1. YAML      the C++ reader against PyYAML, every YAML file of the tests
-  2. browse, schema, script, appearance   see tests/test_*.py
-  3. cases     every tests/cases/*.json: the mods are put together in the work folder (tools/paths.py: WORK), built
+  1. version   itemxl-cli and the version resource of both files report the version from plugin/src/version.hpp
+  2. YAML      the C++ reader against PyYAML, every YAML file of the tests
+  3. browse, schema, script, appearance   see tests/test_*.py
+  4. cases     every tests/cases/*.json: the mods are put together in the work folder (tools/paths.py: WORK), built
                by itemxl-cli, and checked against the case's expectations (report and written files)
-  4. roundtrip every definition XML of the game read and written again; the written text must read back the same
+  5. roundtrip every definition XML of the game read and written again; the written text must read back the same
 
 Everything a case needs is in the project or made from the game's own files. The sources of a mod or DLC folder:
   {"own": "Mods/modX"}        a folder of the case (tests/cases/<case>/...)
@@ -22,6 +23,7 @@ import json
 import os
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import time
@@ -252,9 +254,10 @@ def output() -> None:
 
 
 def live() -> None:
-    """Live changes: the examples case built as at the start, then one price changed in a copy of its mods. The live
-    build (--live) writes nothing but the report and texts, and its delta holds just that record, with
-    on_conflict="replace" because the game already has it; its New Game Plus copy goes into the second XML; a delta
+    """Live changes: the examples case built as at the start, then one price changed in a copy of its mods, and one
+    price in a file the start's output did not have (Torch, def_item_misc.xml). The live build (--live) writes nothing
+    but the report and texts, and its delta holds just those records, with on_conflict="replace" because the game
+    already has them (not the other records of the new file); the New Game Plus copies go into the second XML; a delta
     against itself holds nothing."""
     w = os.path.join(WORK, "examples")
     out = os.path.join(w, "out")
@@ -268,6 +271,8 @@ def live() -> None:
     y = os.path.join(lw, "Mods", "modItemXLExampleBlade", "itemxl", "example_blade.yaml")
     text = open(y, encoding="utf-8").read()
     open(y, "w", encoding="utf-8").write(text.replace("    price: 400", "    price: 777", 1))
+    with open(os.path.join(os.path.dirname(y), "live_torch.yaml"), "w", encoding="utf-8") as f:
+        f.write("item:\n  Torch:\n    price: 99\n")
     problems = []
 
     def run(mods: str, delta: str) -> str:
@@ -285,22 +290,44 @@ def live() -> None:
     delta = os.path.join(lw, "delta.xml")
     got = run(os.path.join(lw, "Mods"), delta)
     lines = got.splitlines()
-    if "records: 1" not in lines or "item 'ItemXL Example Blade'" not in got:
-        problems.append(f"expected one changed record, got: {got[:500]}")
-    if "New Game Plus records: 1" not in lines:
-        problems.append(f"expected one changed New Game Plus record, got: {got[:500]}")
+    if "records: 2" not in lines or "item 'ItemXL Example Blade'" not in got or "item 'Torch'" not in got:
+        problems.append(f"expected two changed records (the blade, Torch), got: {got[:500]}")
+    if "New Game Plus records: 2" not in lines:
+        problems.append(f"expected two changed New Game Plus records, got: {got[:500]}")
     plus = open(delta + ".plus", encoding="utf-8").read() if os.path.isfile(delta + ".plus") else ""
     if 'price="777"' not in plus or 'price="777"' not in xml_of(delta):
         problems.append("the normal or the New Game Plus delta lacks the new price")
     xml = open(delta, encoding="utf-8").read() if os.path.isfile(delta) else ""
     if 'price="777"' not in xml or 'on_conflict="replace"' not in xml:
         problems.append("the delta lacks the new price or on_conflict=\"replace\"")
+    if not re.search(r'<item name="Torch"[^>]*price="99"[^>]*on_conflict="replace"', xml):
+        problems.append("the delta lacks Torch with its new price and on_conflict=\"replace\"")
     if os.path.exists(os.path.join(lw, "out", "content")) or os.path.exists(os.path.join(lw, "out", "itemxl.stamp")):
         problems.append("a live build wrote the game's files or the stamp")
     same = run(os.path.join(w, "Mods"), os.path.join(lw, "same.xml"))
     if "records: 0" not in same.splitlines() or "New Game Plus records: 0" not in same.splitlines():
         problems.append(f"a delta against the same build is not empty: {same[:300]}")
-    step("live", problems, "live build: one changed record, replace, nothing written")
+    step("live", problems, "live build: changed records only, also of a file new in the output; replace; nothing written")
+
+
+def version() -> None:
+    with open(os.path.join(ROOT, "plugin", "src", "version.hpp"), encoding="utf-8-sig") as f:
+        want = re.search(r'#define ITEMXL_VERSION "([^"]+)"', f.read()).group(1)
+    out = subprocess.run([paths.CLI, "version"], capture_output=True, text=True).stdout.strip()
+    p = [] if out == f"ItemXL {want}" else [f"itemxl-cli version says {out!r}, version.hpp says {want}"]
+    # the version resource (Windows: Properties > Details): VS_FIXEDFILEINFO starts with the signature 0xFEEF04BD
+    for exe in ("ItemXL.dll", "itemxl-cli.exe"):
+        with open(os.path.join(ROOT, "plugin", "out", exe), "rb") as f:
+            data = f.read()
+        at = data.find(struct.pack("<I", 0xFEEF04BD))
+        if at < 0:
+            p.append(f"{exe}: no version resource")
+            continue
+        ms, ls = struct.unpack_from("<II", data, at + 8)
+        got = f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}"
+        if got != want:
+            p.append(f"{exe}: version resource {got}, version.hpp says {want}")
+    step("version", p, want)
 
 
 def main() -> int:
@@ -312,6 +339,7 @@ def main() -> int:
         step("cli", [f"{paths.CLI} is missing: run with --build"])
         return 1
     os.makedirs(WORK, exist_ok=True)
+    version()
     step("yaml", test_yaml.run(), f"{len(test_yaml.files())} files")
     step("browse", test_schema.browse(), "show and search")
     step("schema", test_schema.run(), "VS Code schema against the test YAMLs")

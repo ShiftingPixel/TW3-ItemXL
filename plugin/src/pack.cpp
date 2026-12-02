@@ -198,50 +198,54 @@ static Bytes metadata_for(const std::vector<PackedBundle>& bundles) {
     return out;
 }
 
-// One bundle file from files (depot path -> bytes), in the order W3Bundle uses.
-static Bytes bundle_bytes(const std::map<std::string, Bytes>& files, PackedBundle& pb) {
+// One bundle file from files (depot path -> bytes), in the order W3Bundle uses. The data is copied once, straight
+// into the result (a build's bundle has hundreds of MB).
+static Bytes bundle_bytes(const std::map<std::string, const Bytes*>& files, PackedBundle& pb) {
     std::vector<std::string> paths;
     for (auto& kv : files) paths.push_back(kv.first);
     auto order = walk_order(paths);
     uint32_t table = 0x130 * (uint32_t)order.size();
     uint32_t data_off = 0x20 + table;
-    Bytes body;
-    uint32_t pos = data_off;
+    uint64_t pos = data_off;
     for (auto& name : order) {
-        const Bytes& data = files.at(name);
-        body.resize(pos - data_off, 0);
+        const Bytes& data = *files.at(name);
         BundleEntry e;
         e.name = name;
         e.offset = pos;
         e.size = e.zsize = (uint32_t)data.size();
         e.compression = 0;
         pb.entries.push_back(e);
-        body.insert(body.end(), data.begin(), data.end());
-        pos = align16((uint64_t)pos + data.size());
+        pos = align16(pos + data.size());
     }
-    pb.size = align16((uint64_t)data_off + body.size());
+    pb.size = align16(pos);
     pb.data_offset = data_off;
     Bytes out{'P', 'O', 'T', 'A', 'T', 'O', '7', '0'};
+    out.reserve((size_t)pb.size);
     put32(out, pb.size); put32(out, 0); put32(out, table); put16(out, 5); put32(out, data_off);     // u32, as in the game's bundles: more than 214 files pass 0xFFFF
     out.insert(out.end(), 6, 0);
     for (auto& e : pb.entries) {
         Bytes name(0x110, 0);
         std::copy(e.name.begin(), e.name.begin() + std::min<size_t>(e.name.size(), 0xFF), name.begin());   // never past the name field
         out.insert(out.end(), name.begin(), name.end());
-        const Bytes& data = files.at(e.name);
+        const Bytes& data = *files.at(e.name);
         put64(out, e.offset); put32(out, e.size); put32(out, e.zsize);
         put32(out, crc32(data.data(), data.size())); put32(out, 0);
         out.insert(out.end(), 8, 0);
     }
-    out.insert(out.end(), body.begin(), body.end());
+    for (auto& e : pb.entries) {
+        const Bytes& data = *files.at(e.name);
+        out.resize((size_t)e.offset, 0);   // the padding to the 16-aligned offset
+        out.insert(out.end(), data.begin(), data.end());
+    }
+    out.resize((size_t)pb.size, 0);
     return out;
 }
 
 // blob0.bundle (and buffers0.bundle for the .buffer files: the game reads a model's geometry only from there)
 // and metadata.store, as W3Bundle writes them.
 bool write_content(const std::string& content_dir, const std::map<std::string, Bytes>& files, std::string& error) {
-    std::map<std::string, Bytes> main_files, buffer_files;
-    for (auto& kv : files) (ends_with(lower(kv.first), ".buffer") ? buffer_files : main_files)[kv.first] = kv.second;
+    std::map<std::string, const Bytes*> main_files, buffer_files;   // no copies of the data
+    for (auto& kv : files) (ends_with(lower(kv.first), ".buffer") ? buffer_files : main_files)[kv.first] = &kv.second;
     std::vector<PackedBundle> bundles(1);
     bundles[0].name = "blob0.bundle";
     Bytes blob = bundle_bytes(main_files, bundles[0]);

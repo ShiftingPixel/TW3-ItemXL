@@ -17,6 +17,8 @@
 // the result with the output the game loaded (live.cpp) and hands the changed records to the main thread, which
 // mounts them as one definitions XML through TW3SE's Lua (w3.files.set, w3.items.mount). Nothing on disk changes
 // but the report and the text files; the stamp stays old, so the next start builds the output again as usual.
+//
+// Settings: ItemXL.ini next to ItemXL.dll; [ItemXL] live=0 turns the watching off from the start.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shlobj.h>
@@ -65,6 +67,40 @@ static std::string game_folder() {
         p.resize(s);
     }
     return utf8(p);
+}
+
+// the folder of ItemXL.dll (under MO2: the mod's folder through its virtual file system)
+static std::string dll_folder() {
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(&dll_folder), &self);
+    wchar_t buf[MAX_PATH * 4];
+    DWORD n = GetModuleFileNameW(self, buf, (DWORD)(sizeof buf / sizeof buf[0]));
+    std::wstring p(buf, n);
+    size_t s = p.find_last_of(L"\\/");
+    return s == std::wstring::npos ? std::string() : utf8(p.substr(0, s));
+}
+
+// ItemXL.ini: [ItemXL] live=0 (anything else, or no file: on). Read as a plain file: GetPrivateProfileInt does not see
+// the file under MO2's virtual file system (UIXL's game test), plain reads do (ItemXL reads the mods the same way).
+// Returns the key's value, or def without the file or the key.
+static std::string ini_value(const char* key, const char* def) {
+    itemxl::Bytes b;
+    if (!itemxl::read_file(dll_folder() + "\\ItemXL.ini", b)) return def;
+    std::string all(b.begin(), b.end()), section;
+    size_t p = 0;
+    while (p < all.size()) {
+        size_t e = all.find('\n', p);
+        if (e == std::string::npos) e = all.size();
+        std::string line = itemxl::trim(all.substr(p, e - p));
+        p = e + 1;
+        if (line.empty() || line[0] == ';' || line[0] == '#') continue;
+        if (line[0] == '[') { section = itemxl::lower(line); continue; }
+        size_t eq = line.find('=');
+        if (section != "[itemxl]" || eq == std::string::npos) continue;
+        if (itemxl::lower(itemxl::trim(line.substr(0, eq))) == key) return itemxl::trim(line.substr(eq + 1));
+    }
+    return def;
 }
 
 static std::string documents_folder() {
@@ -125,9 +161,21 @@ static void live_log(const std::string& m) {
 // second for each one's size and date, one call per file. That is a few dozen calls a second in a thread of the
 // lowest priority, also under a mod manager's virtual file system. A new YAML file or a new mod is seen at the next
 // start or with /itemxl reload, which lists the folders once. The builds the thread starts run in it as well.
-// As a safety net each look is timed; should one ever take longer than LOOK_LIMIT, the watching stops for the
-// session and the log says so (/itemxl reload still works).
-static const auto LOOK_LIMIT = std::chrono::milliseconds(100);
+// As a safety net each look is measured; should LOOK_STRIKES looks in a row cost more than LOOK_LIMIT_MS, the
+// watching stops for the session and the log says so (/itemxl reload still works). A look's cost is the thread's own
+// CPU time, not the time on the clock: the thread runs at the lowest CPU and I/O priority, so while the game is busy
+// (loading, compiling scripts) it waits long, and waiting costs the game nothing (UIXL's game test: 236 ms on the
+// clock for 10 files during the game's start).
+static const double LOOK_LIMIT_MS = 50;   // CPU time of one look; GetThreadTimes counts in steps of about 16 ms
+static const int LOOK_STRIKES = 3;
+
+// the CPU time this thread has used, in ms
+static double thread_cpu_ms() {
+    FILETIME created, exited, kernel, user;
+    if (!GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user)) return 0;
+    auto ticks = [](const FILETIME& t) { return (double)(((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime); };
+    return (ticks(kernel) + ticks(user)) / 10000.0;   // 100 ns units
+}
 static std::vector<std::wstring> g_yaml;     // the watched files; set before the thread starts, then its own
 
 static std::wstring wide(const std::string& s) { return fs::u8path(s).wstring(); }
@@ -280,9 +328,13 @@ static void live_build() {
         g_loaded = itemxl::bundle_files(g_opt.out_mod + "\\content\\blob0.bundle");
         g_loaded_read = true;
     }
-    itemxl::LiveDelta d = itemxl::live_delta(g_loaded, r.files);
+    itemxl::LiveDelta d = itemxl::live_delta(g_loaded, r.files, r.game_files);
     for (auto& n : d.notes) g_logs.push_back("live: " + n);
     if (r.errors) g_logs.push_back("live: " + std::to_string(r.errors) + " error(s), see the report");
+    // TW3SE 1.4.5 and later reads changed text files in tw3se\strings again by itself; older versions at the next start
+    if (r.texts_written && g_api->extenderVersion < 0x010405)
+        g_logs.push_back("live: names and descriptions take effect at the next start (TW3SE 1.4.5 or later loads them "
+                         "while the game runs)");
     if (!d.records && !d.records_plus) {
         g_logs.push_back("live: no record changed");
         g_api->RunOnMainThread(&flush_logs, nullptr);
@@ -320,6 +372,7 @@ static std::vector<std::wstring> list_yaml() {
 static void watch_loop() {
     SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
     std::string seen = signature(g_yaml), last = seen;
+    int strikes = 0;
     while (!g_stop) {
         // a second, in short steps so /itemxl reload and the end of the plugin are answered at once
         for (int i = 0; i < 10 && !g_stop && !g_reload; i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -335,15 +388,15 @@ static void watch_loop() {
             continue;
         }
         if (!g_live_on) continue;
-        auto t0 = std::chrono::steady_clock::now();
+        double cpu0 = thread_cpu_ms();
         std::string now = signature(g_yaml);
-        auto took = std::chrono::steady_clock::now() - t0;
-        if (took > LOOK_LIMIT) {
+        double cpu = thread_cpu_ms() - cpu0;
+        strikes = cpu > LOOK_LIMIT_MS ? strikes + 1 : 0;
+        if (strikes >= LOOK_STRIKES) {
             g_live_on = false;
-            live_log("live: watching off for this session, a look at " + std::to_string(g_yaml.size()) +
-                     " YAML file(s) took " +
-                     std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(took).count()) +
-                     " ms; /itemxl reload still loads changes");
+            live_log("live: watching off for this session, " + std::to_string(LOOK_STRIKES) + " looks in a row at " +
+                     std::to_string(g_yaml.size()) + " YAML file(s) cost " + std::to_string((int)cpu) +
+                     " ms of CPU time or more; /itemxl reload still loads changes");
             continue;
         }
         // build once the files stay the same for a second (an editor may save in steps)
@@ -435,6 +488,8 @@ TW3SE_EXPORT int TW3SE_PluginLoad(const TW3SE_Interface* api) {
     // live changes: LuaReplyBytes came with interface 20, w3.items.mount with TW3SE 1.4.0 (checked when mounting)
     if (api->interfaceVersion >= 20 && !g_opt.mods_dir.empty()) {
         api->RegisterLuaFunction("itemxl_delta", &lua_delta, nullptr);
+        g_live_on = ini_value("live", "1") != "0";   // live=0: no watching; /itemxl reload and /itemxl live on still work
+        if (!g_live_on) log_line("live: watching off (ItemXL.ini live=0); /itemxl reload still loads changes");
         g_watch = new std::thread(watch_loop);
     }
     return 1;   // stay loaded even after a failed build: the game starts with the last good output

@@ -13,6 +13,12 @@ again; passing tests are not enough.
 | The game finds a `.reddlc` in any bundle, also in `Mods\` | ItemXL's DLC lives in its output mod; DLCs inside mods' bundles are read as copies |
 | The mod with the lowest `Priority` in `mods.settings` wins; unlisted mods follow by name; without `mods.settings` the mods are sorted by name | `mod_order` reproduces this order and applies the winner last; the build warns when a listed mod would win over the output mod with a file ItemXL merged |
 
+## Settings
+
+| Behavior | Consequence in the code |
+|---|---|
+| Under a mod manager's virtual file system, `GetPrivateProfileIntW` did not see the settings file (found by UIXL in the game) | `ItemXL.ini` is read as a normal file |
+
 ## Copies of a record
 
 | Behavior | Consequence |
@@ -22,6 +28,8 @@ again; passing tests are not enough.
 | A DLC copy with `on_conflict="extend"` lays its attributes and elements over the record; **tags are joined, `base_abilities` replace the record's** (tested with a DLC copy of `Bodkin Bolt`) | `apply_extends`: fields the copy sets get the change; for tags only `!remove` and new lists, for `base_abilities` all of it; other lists are reported |
 | A copy without `on_conflict` only adds (merchant goods, extra loot) | such fragments are left alone, otherwise entries would be doubled |
 | A definitions XML mounted while the game runs (TW3SE `w3.items.mount`) with a copy of an ItemXL record and `on_conflict="replace"` changes the record at once (tested with `enhancement_slots` of a new sword) | live changes mount only the changed records (`live.cpp`); earlier mounts stay |
+| The same holds for prices, ability values and loot lists; scripts see the mounted records too | live changes cover items, abilities and loot alike |
+| Texts that TW3SE reads from `tw3se\strings\` are not read again while the game runs (before TW3SE 1.4.5) | a live build writes the changed text files, TW3SE 1.4.5 and later reads them again within about two seconds; with an older TW3SE `$text` changes wait for the next start |
 | An item shows the larger of its own `enhancement_slots` (kept from when it was made) and the definition's: more slots reach every item, fewer only new ones (observed, not tested on purpose) | nothing to do; documented for authors |
 
 ## Appearance

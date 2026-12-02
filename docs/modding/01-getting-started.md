@@ -9,7 +9,7 @@ have edited a text file before. No REDkit, no WolvenKit, and no XML editing are 
 - [TW3SE](https://www.nexusmods.com/witcher3/mods/13837), The Witcher 3 Script Extender
 - `ItemXL.dll` in `<game>\bin\x64_dx12\tw3se\plugins\`
 - A text editor. [VS Code](11-vscode.md) is recommended: ItemXL gives it a schema with completion and checks.
-- Optional: [`itemxl-cli.exe`](10-cli.md) to look up records and check a mod without starting the game
+- [`itemxl-cli.exe`](10-cli.md), built from the source with `plugin\build.bat`: to look up records and check a mod without starting the game
 
 Players of your mod need the same: TW3SE, ItemXL, and your mod folder.
 

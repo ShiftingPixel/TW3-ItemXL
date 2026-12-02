@@ -37,7 +37,8 @@ This builds two programs from the same sources into `plugin\out\`:
 | `itemxl-cli.exe` | the [command-line tool](../modding/10-cli.md), also used by the tests |
 | `*.pdb` | debug information; keep the ones of every released build to read crash reports |
 
-The version is set only in `plugin\src\version.hpp`.
+The version is set only in `plugin\src\version.hpp`; `version.rc` takes it from there into the version resource of
+both programs, which Windows shows under Properties → Details.
 
 ## Test
 
@@ -49,6 +50,7 @@ python tests\run_all.py --build
 
 | Step | Checks |
 |---|---|
+| `version` | `itemxl-cli version` reports the version of `version.hpp`, and the version resource of `ItemXL.dll` and `itemxl-cli.exe` has it too |
 | `yaml` | the C++ YAML reader against PyYAML (with ItemXL's tags, and merge keys as the YAML spec has them: PyYAML 6.0.4 differs there) for every YAML file of the tests and examples, plus broken and hostile input |
 | `browse` | `itemxl-cli search`, `show`, and `new` |
 | `schema` | the VS Code schema accepts every valid test YAML and catches the typos of the `typos` case |

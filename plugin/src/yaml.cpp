@@ -1,8 +1,8 @@
-// The YAML subset ItemXL files use, read the way PyYAML's SafeLoader reads it (YAML 1.1).
+// The YAML subset ItemXL and UIXL files use, read the way PyYAML's SafeLoader reads it (YAML 1.1).
 //
 // Supported: block mappings and sequences (also "- key: value" items), flow {..} and [..] (also over several
 // lines), plain / 'single' / "double" quoted scalars, | and > block scalars, comments, several documents (---),
-// and the tags !append !append-once !prepend !prepend-once !remove !scale !offset !set.
+// and the project's tags (yaml_tag_known).
 // Anchors and aliases (&name, *name) and merge keys (<<: *name) as in PyYAML; an alias is a copy.
 // Not supported (an error names the line): complex keys (?), other tags.
 #include <map>
@@ -242,9 +242,6 @@ size_t value_nodes(const Value& v) {
     return n;
 }
 
-const char* TAGS[] = {"append", "append-once", "prepend", "prepend-once", "remove", "scale", "offset", "set",
-                      "append-from", "prepend-from"};
-
 struct Line {
     int indent;
     std::string text;   // without indentation and comment
@@ -318,9 +315,7 @@ std::string rstrip(std::string s) {
 
 Value make_op(const std::string& tag, Value v, int line) {
     std::string name = tag.substr(1);
-    bool known = false;
-    for (auto* t : TAGS) known |= name == t;
-    if (!known) fail(line, "unknown tag " + tag);
+    if (!yaml_tag_known(name)) fail(line, "unknown tag " + tag);
     Value o;
     o.type = Value::Op;
     o.s = name;
@@ -690,7 +685,7 @@ std::vector<Value> yaml_load_all(const std::string& src, std::string& error) {
             size_t idx = 0;
             Value v = b.node(idx, b.L[0].indent);
             if (idx < b.n()) fail(b.L[idx].no, "unexpected text");
-            // PyYAML documents that are empty or false are skipped (ItemXL's load_all keeps `if d`)
+            // PyYAML documents that are empty or false are skipped (load_all callers keep only `if d`)
             bool empty = v.is_null() || (v.is_map() && v.map.empty()) || (v.is_list() && v.list.empty()) ||
                          (v.type == Value::Bool && !v.b) || (v.type == Value::Int && v.i == 0) ||
                          (v.type == Value::Str && v.s.empty());

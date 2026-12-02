@@ -285,4 +285,41 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
     }
 }
 
+namespace {
+void put32(Bytes& b, uint32_t v) { for (int k = 0; k < 4; k++) b.push_back((uint8_t)(v >> (8 * k))); }
+}  // namespace
+
+// A copy of a resource with its import paths changed (lower-case old path -> new path), in its flatCompiledData too.
+// changed: how many imports were changed (in the file and its embedded copy).
+// The game nests a flatCompiledData once; a deeper nesting is a broken (or hostile) file and stops at
+// RETARGET_MAX_DEPTH instead of recursing without end.
+static const int RETARGET_MAX_DEPTH = 8;
+
+static Bytes retarget_at(const Bytes& data, const std::map<std::string, std::string>& paths, int& changed,
+                         std::string& error, int depth) {
+    if (depth > RETARGET_MAX_DEPTH) { error = "flatCompiledData nested too deep"; return {}; }
+    Cr2w f;
+    if (!f.read(data, error)) return {};
+    for (auto& i : f.imports) {
+        auto it = paths.find(lower(i.path));
+        if (it != paths.end()) { i.path = it->second; changed++; }
+    }
+    for (auto& e : f.exports) {
+        auto at = f.find_prop(e, "flatCompiledData");
+        if (!at.first || at.second < 4) continue;
+        Bytes inner(e.data.begin() + at.first + 4, e.data.begin() + at.first + at.second);
+        Bytes re = retarget_at(inner, paths, changed, error, depth + 1);
+        if (re.empty()) return {};
+        Bytes value;
+        put32(value, (uint32_t)re.size());
+        value.insert(value.end(), re.begin(), re.end());
+        f.set_prop(e, "flatCompiledData", value);
+    }
+    return f.write();
+}
+
+Bytes cr2w_retarget(const Bytes& data, const std::map<std::string, std::string>& paths, int& changed, std::string& error) {
+    return retarget_at(data, paths, changed, error, 0);
+}
+
 }  // namespace itemxl

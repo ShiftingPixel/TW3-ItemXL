@@ -3,6 +3,10 @@
 `itemxl-cli.exe` is the same core as `ItemXL.dll`, as a program for the terminal. It reads the game's files without
 starting the game. Run it from PowerShell or the Command Prompt; double-clicking it only flashes a window.
 
+It is not released as a download: `plugin\build.bat` builds it from the source together with `ItemXL.dll`, as
+[Building and testing](../contributing/01-building-and-testing.md) describes. The `ItemXL.dll` on Nexus Mods is
+only for players.
+
 In PowerShell, start it from its own folder with `.\itemxl-cli`. The game folder is found through Steam or GOG, or
 when the tool is somewhere inside the game folder; if not, add `--game "<game folder>"` to any command.
 
@@ -91,6 +95,14 @@ itemxl-cli retarget in.w2ent out.w2ent "old\path\model.w2mesh=mymod\armor\my_arm
 
 A copy of a resource whose references point elsewhere, also inside an entity template's compiled data. Use it to make
 your own template from one of the game's for [`$appearance`](07-appearance.md#way-2-your-own-template).
+
+## version
+
+```powershell
+itemxl-cli version
+```
+
+Prints ItemXL's version, for example `ItemXL 1.2.0`.
 
 ## Commands for tests
 

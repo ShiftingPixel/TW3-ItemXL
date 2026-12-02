@@ -1026,14 +1026,23 @@ BuildResult build(const BuildOptions& opt) {
     };
     if (opt.live) {
         // the game's files stay as they are while it runs; the caller mounts what changed. The text files are
-        // plain files of the output mod: they are written, TW3SE reads them again at the latest at the next start
+        // plain files of the output mod: TW3SE 1.4.5 and later reads them again while the game runs, older
+        // versions at the next start
         res.files = out_files;
+        // a file the start's output did not have is the game's own in the running game: the delta compares with it
+        for (auto& path : dirty) {
+            auto b = base.find(lower(path));
+            if (b == base.end()) continue;
+            std::string s = serialize_def(*b->second);
+            res.game_files[path] = Bytes(s.begin(), s.end());
+        }
         for (auto& lt : texts) {
             std::string p = opt.out_mod + "\\tw3se\\strings\\" + lt.first + ".txt";
             make_dirs(opt.out_mod + "\\tw3se\\strings");
             std::string body = strings_body(lt.second);
             Bytes old;
-            if (!read_file(p, old) || text_of(old) != body) write_file(p, body.data(), body.size());
+            if ((!read_file(p, old) || text_of(old) != body) && write_file(p, body.data(), body.size()))
+                res.texts_written++;
         }
     } else {
     {
@@ -1126,19 +1135,28 @@ BuildResult build(const BuildOptions& opt) {
         // The finished build goes into the output folder file by file, not by renaming folders: the folder keeps
         // its place (under a mod manager it may live in another mod than a new folder would), and a locked file
         // only fails that file instead of leaving no output at all. Files of an older build are removed after.
+        // Each file is moved (the stage is next to the output, on the same drive: no copy of a large bundle); where
+        // that fails, it is copied.
         std::error_code sec;
         auto stage = fs::u8path(stage_mod), dest = fs::u8path(opt.out_mod);
         std::set<std::string> fresh;
         std::vector<std::string> failed;
+        std::vector<std::pair<fs::path, fs::path>> moves;
         for (auto& f : fs::recursive_directory_iterator(stage, sec)) {
             if (!f.is_regular_file(sec)) continue;
             auto rel = fs::relative(f.path(), stage, sec);
             fresh.insert(lower(rel.u8string()));
-            auto to = dest / rel;
-            fs::create_directories(to.parent_path(), sec);
+            moves.push_back({f.path(), dest / rel});
+        }
+        for (auto& mv : moves) {   // after the listing: moving files out while iterating the folder is not safe
+            fs::create_directories(mv.second.parent_path(), sec);
             std::error_code ce;
-            fs::copy_file(f.path(), to, fs::copy_options::overwrite_existing, ce);
-            if (ce) failed.push_back(rel.u8string());
+            fs::rename(mv.first, mv.second, ce);   // replaces an existing file
+            if (ce) {
+                ce.clear();
+                fs::copy_file(mv.first, mv.second, fs::copy_options::overwrite_existing, ce);
+            }
+            if (ce) failed.push_back(fs::relative(mv.first, stage, sec).u8string());
         }
         if (!failed.empty()) {
             res.ok = false;

@@ -124,9 +124,8 @@ bool zlib_inflate(const uint8_t* src, size_t n, Bytes& out, size_t limit) {
             out.insert(out.end(), br.p + br.pos, br.p + br.pos + len);
             br.pos += len;
         } else if (type == 1) {                         // fixed Huffman
-            // made once; a static local is initialised thread-safely (files are read on several threads)
             struct Fixed { Huffman lit, dist; };
-            static const Fixed fixed = [] {
+            static const Fixed fixed = [] {   // made once; thread-safe (a function-local static)
                 Fixed f;
                 short l[288];
                 int s = 0;
@@ -262,6 +261,9 @@ std::vector<BundleEntry> bundle_entries(const std::string& path) {
 bool bundle_read(const BundleEntry& e, Bytes& out) {
     std::ifstream f(std::filesystem::u8path(e.bundle), std::ios::binary);
     if (!f) return false;
+    f.seekg(0, std::ios::end);
+    uint64_t length = (uint64_t)f.tellg();
+    if (e.offset > length || e.zsize > length - e.offset || e.size > MAX_FILE_SIZE) return false;
     Bytes raw(e.zsize);
     f.seekg((std::streamoff)e.offset);
     if (e.zsize && !f.read((char*)raw.data(), e.zsize)) return false;
@@ -270,33 +272,11 @@ bool bundle_read(const BundleEntry& e, Bytes& out) {
         // (a file may not grow past twice its stated size, 64 MB at least: no memory bomb from a made-up bundle)
         case 1:
             out.clear();
-            return zlib_inflate(raw.data(), raw.size(), out, std::max<size_t>((size_t)e.size * 2, (size_t)64 << 20));
+            return zlib_inflate(raw.data(), raw.size(), out, std::min(MAX_FILE_SIZE, std::max<size_t>((size_t)e.size * 2, (size_t)64 << 20)));
         case 4:
         case 5: return lz4_block_decompress(raw.data(), raw.size(), out, e.size);
         default: return false;
     }
-}
-
-// gameplay\...\*.xml of the base game, and dlc\<name>\data\...\*.xml of a DLC (Hearts of Stone, Blood and
-// Wine, the free DLCs and the DLC folders of mods).
-bool is_definition_xml(const std::string& name) {
-    std::string n = lower(name);
-    if (!ends_with(n, ".xml")) return false;
-    if (starts_with(n, "gameplay\\")) return true;
-    if (!starts_with(n, "dlc\\")) return false;
-    size_t s = n.find('\\', 4);
-    return s != std::string::npos && n.compare(s, 6, "\\data\\") == 0;
-}
-
-// A DLC's .reddlc may mount any folder below data\ (some mods use data\xml\items\), so outside data\gameplay\ the
-// text decides: a definition file has a <definitions> element.
-bool is_definition_data(const std::string& name, const Bytes& data) {
-    std::string n = lower(name);
-    if (starts_with(n, "gameplay\\")) return true;
-    size_t s = n.find('\\', 4);
-    if (s != std::string::npos && n.compare(s, 15, "\\data\\gameplay\\") == 0) return true;
-    static const std::string tag = "<definitions";
-    return std::search(data.begin(), data.end(), tag.begin(), tag.end()) != data.end();
 }
 
 }  // namespace itemxl

@@ -93,5 +93,7 @@ start. The installed game files are never changed.
 - It does not make models or textures. It packs the ones you bring (see [Appearance](07-appearance.md)).
 - It does not merge scripts. Script mods are a separate topic (see
   [Load order and compatibility](08-load-order-and-compatibility.md#script-mods)).
+- It does not read mods installed through mod.io, the game's own mod browser
+  ([mod.io](08-load-order-and-compatibility.md#modio)).
 
 Next: [YAML format](03-yaml-format.md).

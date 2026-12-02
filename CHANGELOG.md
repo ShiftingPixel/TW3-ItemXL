@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- Changes made while the game runs to a file that no mod had changed at the start no longer reload every entry of that file
+- Watching for changes while the game runs turns off only when three looks in a row each cost more than 50 ms of CPU time, not after one slow look
+- New ItemXL.ini next to ItemXL.dll: live=0 keeps the watching for changes off
+- Building is faster: files are moved into the output instead of copied, faster checksums, all processor cores
+- ItemXL.dll and itemxl-cli.exe show their version under Properties > Details
+- With TW3SE 1.4.5 or later, names and descriptions (`$text`) changed while the game runs show in the game a few seconds later
+
 ## 1.1.0
 
 - Changes to YAML files take effect while the game runs: ItemXL builds in the background and loads only the changed entries (needs TW3SE 1.4.0 or later)
@@ -18,3 +27,7 @@
 ## 1.0.1
 
 - New items with the tag NoShow (e.g. scabbards) are no longer reported for a missing icon or name, only for a missing category
+
+## 1.0.0
+
+- Initial Release

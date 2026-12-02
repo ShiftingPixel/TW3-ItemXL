@@ -7,6 +7,7 @@
 //   - writing: <a x="1" /> for an empty element, text escapes & < >, attributes also " \n \r \t
 #include "itemxl.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 
@@ -367,5 +368,29 @@ std::unique_ptr<Node> xml_stripped(const Node& n) {
 }
 
 std::string xml_canon(const Node& n) { return xml_to_string(*xml_stripped(n)); }
+
+// ---------------------------------------------------------- definitions ----
+
+// gameplay\...\*.xml of the base game, and dlc\<name>\data\...\*.xml of a DLC (Hearts of Stone, Blood and
+// Wine, the free DLCs and the DLC folders of mods).
+bool is_definition_xml(const std::string& name) {
+    std::string n = lower(name);
+    if (!ends_with(n, ".xml")) return false;
+    if (starts_with(n, "gameplay\\")) return true;
+    if (!starts_with(n, "dlc\\")) return false;
+    size_t s = n.find('\\', 4);
+    return s != std::string::npos && n.compare(s, 6, "\\data\\") == 0;
+}
+
+// A DLC's .reddlc may mount any folder below data\ (some mods use data\xml\items\), so outside data\gameplay\ the
+// text decides: a definition file has a <definitions> element.
+bool is_definition_data(const std::string& name, const Bytes& data) {
+    std::string n = lower(name);
+    if (starts_with(n, "gameplay\\")) return true;
+    size_t s = n.find('\\', 4);
+    if (s != std::string::npos && n.compare(s, 15, "\\data\\gameplay\\") == 0) return true;
+    static const std::string tag = "<definitions";
+    return std::search(data.begin(), data.end(), tag.begin(), tag.end()) != data.end();
+}
 
 }  // namespace itemxl

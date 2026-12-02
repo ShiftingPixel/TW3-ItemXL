@@ -9,6 +9,9 @@
 // The New Game Plus sets (items_plus, abilities_plus) go into a second XML: the game mounts them with
 // CR4DefinitionsNGPlusDLCMounter, so the plugin does the same, and only in a New Game Plus game.
 //
+// A file the loaded output does not have is compared with the game's own version of it (the caller passes it): the
+// game has that one loaded, so only the records the build changed go into the delta.
+//
 // What a mount cannot do is reported as a note and waits for the next start: a record that is gone, and every file
 // that is not a definitions XML (appearances, textures, the .reddlc).
 #include "itemxl.hpp"
@@ -48,10 +51,12 @@ std::string text(const Bytes& b) { return std::string(b.begin(), b.end()); }
 
 }  // namespace
 
-LiveDelta live_delta(const std::map<std::string, Bytes>& before, const std::map<std::string, Bytes>& after) {
+LiveDelta live_delta(const std::map<std::string, Bytes>& before, const std::map<std::string, Bytes>& after,
+                     const std::map<std::string, Bytes>& game) {
     LiveDelta d;
-    std::map<std::string, const Bytes*> old_by, new_by;   // lower-case path
+    std::map<std::string, const Bytes*> old_by, new_by, game_by;   // lower-case path
     for (auto& kv : before) old_by[lower(kv.first)] = &kv.second;
+    for (auto& kv : game) game_by[lower(kv.first)] = &kv.second;
     for (auto& kv : after) new_by[lower(kv.first)] = &kv.second;
 
     // The game's own files first, then the DLC files: a DLC copy with on_conflict="extend" is laid over the record
@@ -99,6 +104,7 @@ LiveDelta live_delta(const std::map<std::string, Bytes>& before, const std::map<
         if (!nr) { d.notes.push_back(path + ": not parsed (" + err + ")"); continue; }
         std::unique_ptr<Node> orr;
         if (o != old_by.end()) orr = xml_parse(text(*o->second), err);
+        else if (auto g = game_by.find(lower(path)); g != game_by.end()) orr = xml_parse(text(*g->second), err);
         RecMap was, is;
         std::vector<std::string> chain;
         if (orr) collect(*orr, chain, was);

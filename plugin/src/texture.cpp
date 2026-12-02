@@ -216,4 +216,41 @@ Bytes write_texture_cache(const std::vector<CacheTexture>& textures) {
     return out;
 }
 
+// ---------------------------------------------------------------- .xbm ----
+
+Bytes make_xbm(const TextureInfo& t, uint32_t cache_key, const Bytes& resident) {
+    Cr2w f;
+    f.version = 164;
+    f.table_count = 6;
+    f.name("");
+    f.properties.push_back(Bytes(16, 0));
+    Cr2w::Export e{"CBitmapTexture", 8192, 0, 0, {0}};
+    auto prop = [&](const std::string& n, const std::string& type, const Bytes& v) {
+        put16(e.data, f.name(n)); put16(e.data, f.name(type)); put32(e.data, (uint32_t)v.size() + 4);
+        e.data.insert(e.data.end(), v.begin(), v.end());
+    };
+    Bytes v;
+    f.name("CBitmapTexture");
+    v.clear(); put32(v, t.width); prop("width", "Uint32", v);
+    v.clear(); put32(v, t.height); prop("height", "Uint32", v);
+    f.name("compression");
+    f.name("ETextureCompression");
+    v.clear(); put16(v, f.name(t.compression)); prop("compression", "ETextureCompression", v);
+    f.name("textureGroup");
+    f.name("CName");
+    v.clear(); put16(v, f.name(t.group)); prop("textureGroup", "CName", v);
+    v.clear(); v.push_back((uint8_t)t.resident_mip); prop("residentMipIndex", "Uint8", v);
+    v.clear(); put32(v, cache_key); prop("textureCacheKey", "Uint32", v);
+    put16(e.data, 0);
+    // the texture's own data: 0, mip count, (width, height, pitch) per mip, resident size, 16, the resident mips
+    put32(e.data, 0);
+    put32(e.data, (uint32_t)t.mips.size());
+    for (auto& m : t.mips) { put32(e.data, m.width); put32(e.data, m.height); put32(e.data, m.pitch); }
+    put32(e.data, (uint32_t)resident.size());
+    put32(e.data, 16);
+    e.data.insert(e.data.end(), resident.begin(), resident.end());
+    f.exports.push_back(std::move(e));
+    return f.write();
+}
+
 }  // namespace itemxl

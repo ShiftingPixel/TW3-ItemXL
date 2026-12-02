@@ -39,11 +39,11 @@ stamp ─▶ game files ─▶ mods ─▶ rules ─▶ new records ─▶ chang
 8. **Checks.** `check_new_items` and `validate` compare what the YAML files named with the game's catalog.
 9. **Write.** Changed files (`dirty`) and ItemXL's DLC are packed into `blob0.bundle` (`pack.cpp`), geometry into
    `buffers0.bundle`, textures into `texture.cache`, plus `itemxl.ws` (`script.cpp`) and the report. Everything is
-   written into `<output>.tmp` first and copied into the output file by file; stale files of older builds are removed
-   only after that succeeded.
+   written into `<output>.tmp` first and moved into the output file by file (a file that cannot be moved is copied);
+   stale files of older builds are removed only after that succeeded.
 
 Listing the mod folders, reading and unpacking the game's definition files, parsing them and loading the texts of
-all languages run on several threads (`parallel_for`, at most 8). Each thread fills only its own slot; the results
+all languages run on several threads (`parallel_for`, one per logical processor). Each thread fills only its own slot; the results
 are taken in the same order as before, so the output stays the same byte for byte.
 
 ## Changes while the game runs
@@ -51,13 +51,17 @@ are taken in the same order as before, so the output stays the same byte for byt
 With TW3SE 1.4.0 or later the plugin starts a thread at the lowest Windows priority (background mode) after the
 start's build. It must never be felt in the game, so it lists no folder: it asks once a second for the size and
 date of exactly the YAML files the start's build read (`BuildResult::yaml_files`). A new YAML file or mod is seen at
-the next start or with `/itemxl reload`, which lists the folders once.
+the next start or with `/itemxl reload`, which lists the folders once. Three looks in a row that each use more than
+50 ms of the thread's CPU time turn the watching off for the session; the time on the clock does not count, because a
+thread of the lowest priority waits while the game is busy. `ItemXL.ini` `live=0` keeps the watching off from the
+start.
 
 When a file changed and stayed the same for a second, the thread runs `build()` with `live` set: the same build on
 one thread, nothing written but the report and the text files, the stamp left old so the next start builds as
 usual. `live_delta` (`live.cpp`) compares its output with the one the game loaded (the output's `blob0.bundle`, later
-the last live result) and keeps only new and changed records, under their element path; a record the game already
-has gets `on_conflict="replace"`. New Game Plus files (`items_plus`) go into a second XML.
+the last live result; for a file that output does not have, the game's own version) and keeps only new and changed
+records, under their element path; a record the game already has gets `on_conflict="replace"`. New Game Plus files
+(`items_plus`) go into a second XML.
 
 The main thread then runs a short Lua chunk through TW3SE: `w3.files.set` puts each XML into the depot as a new file
 under `gameplay\items\`, `w3.items.mount` loads the normal one, and in a New Game Plus game a
@@ -73,6 +77,13 @@ game. Afterwards the plugin shows a notice, logs the records and sends them on t
 | extra | console command, log through TW3SE, live changes | `show`, `search`, `new`, `schema` (`browse.cpp`), format helpers for tests |
 
 Only `plugin.cpp` includes the TW3SE header. Everything else builds without the SDK.
+
+## Shared code
+
+`util.cpp`, `bundle.cpp`, `yaml.cpp`, `cr2w.cpp` and `pack.cpp` are shared by ItemXL and UIXL: strings, hashes and
+files, reading the game's bundles, YAML, the CR2W resource format, and writing a bundle with its `metadata.store`.
+They are kept the same in both repositories, comments included. A change to one of them is made in both, word for
+word, and both test suites run before it is committed.
 
 ## Design rules
 

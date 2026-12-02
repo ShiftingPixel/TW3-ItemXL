@@ -53,4 +53,5 @@ How ItemXL works inside, for anyone who wants to change or improve the code.
 - Making models, templates, and other game resources: the
   [Witcher 3 REDkit documentation](https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit) by CD PROJEKT RED.
 - The script extender ItemXL runs on: [TW3SE](https://www.nexusmods.com/witcher3/mods/13837).
+- The same approach for the interface: [UIXL](https://github.com/ShiftingPixel/TW3-UIXL).
 - Witcher 3 resources with community tools: [WolvenKit 7](https://github.com/WolvenKit/WolvenKit-7-nightly).

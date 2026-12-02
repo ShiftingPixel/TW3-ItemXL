@@ -15,6 +15,7 @@
 - Errors in one mod never stop the build: add them to the ledger's errors or warnings and go on.
 - The output depends only on the inputs: no time stamps, random values, or unordered iteration in written files.
 - The version is set only in `plugin/src/version.hpp`.
+- A change to [shared code](02-architecture.md#shared-code) goes into [UIXL](https://github.com/ShiftingPixel/TW3-UIXL) as well, word for word.
 
 ## Text
 
