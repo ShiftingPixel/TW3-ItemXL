@@ -52,7 +52,7 @@ std::string json_str(const std::string& s) {
 
 }  // namespace
 
-// ------------------------------------------------------------------ game ----
+// ----- game -----
 
 bool GameData::load(const std::string& game, const std::string& dlc_dir, const std::string& lang) {
     std::vector<std::string> bundles;
@@ -124,7 +124,7 @@ std::string GameData::shown_name(const Node& el) const {
     return "";
 }
 
-// ------------------------------------------------------------ show, search ----
+// ----- show, search -----
 
 std::string show(GameData& g, const std::string& name, const std::string& tag) {
     std::string out;
@@ -145,9 +145,9 @@ std::string show(GameData& g, const std::string& name, const std::string& tag) {
     return out;
 }
 
-std::vector<Found> search(GameData& g, const std::string& text, const std::string& tag) {
+std::vector<SearchHit> search(GameData& g, const std::string& text, const std::string& tag) {
     std::string needle = lower(text);
-    std::vector<Found> out;
+    std::vector<SearchHit> out;
     for (auto& kv : g.index.rec) {
         if (kv.second.empty() || (!tag.empty() && kv.first.first != tag)) continue;
         auto hits = kv.second;
@@ -156,12 +156,12 @@ std::vector<Found> search(GameData& g, const std::string& text, const std::strin
         if (lower(kv.first.second).find(needle) == std::string::npos && lower(shown).find(needle) == std::string::npos)
             continue;
         const std::string* cat = hits[0].el->attr("category");
-        out.push_back(Found{kv.first.first, kv.first.second, shown, cat ? *cat : "", hits[0].file->path});
+        out.push_back(SearchHit{kv.first.first, kv.first.second, shown, cat ? *cat : "", hits[0].file->path});
     }
     return out;
 }
 
-// ---------------------------------------------------------------- schema ----
+// ----- schema -----
 
 std::string schema(GameData& g) {
     // what the game knows, by kind

@@ -6,8 +6,7 @@
 //             patched like the game's own.
 //   mods      <Mods>\<mod>\content\*.bundle: a definition XML that replaces a vanilla one is turned into a delta
 //             <Mods>\<mod>\itemxl\**\*.yaml: deltas of that mod
-//             order: mods.settings (Enabled=0 is skipped; the lowest Priority wins, so it is applied last);
-//             mods missing there come after the listed ones, by name, like the game does without mods.settings
+//             order: as the game reads Mods\ and mods.settings (modlist.cpp); the winner is applied last
 //   global    <game>\bin\itemxl\**\*.yaml (like TweakXL's r6\tweaks), applied after all mods, by file name
 // Output
 //   <out_mod>\content\blob0.bundle + metadata.store   the merged XMLs
@@ -33,21 +32,11 @@ namespace fs = std::filesystem;
 
 namespace itemxl {
 
-static const char* OUTPUT_MOD = "mod00000_ItemXL";
 static const char* VERSION = ITEMXL_VERSION;
 
 namespace {
 
 std::string u8(const fs::path& p) { return p.u8string(); }
-
-std::vector<std::string> list_dirs(const std::string& dir) {
-    std::vector<std::string> out;
-    std::error_code ec;
-    for (auto& e : fs::directory_iterator(fs::u8path(dir), ec))
-        if (e.is_directory(ec)) out.push_back(u8(e.path().filename()));
-    std::sort(out.begin(), out.end());
-    return out;
-}
 
 // Files below dir whose names end in one of exts (lower case), recursively, sorted by full path.
 std::vector<std::string> find_files(const std::string& dir, std::vector<std::string> exts, bool recursive = true) {
@@ -67,94 +56,9 @@ std::vector<std::string> find_files(const std::string& dir, std::vector<std::str
 
 // The files of a mod folder the build looks at, found once: the stamp and the build use the same lists. Size and
 // time come from the directory listing itself (no further call per file).
-struct Found { std::string path; uintmax_t size = 0; long long time = 0; };
-// size and time of the DLL or EXE this code runs in: a new build of ItemXL changes it
-static std::string own_binary_stamp() {
-    HMODULE h = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(&own_binary_stamp), &h))
-        return "";
-    wchar_t path[MAX_PATH];
-    DWORD n = GetModuleFileNameW(h, path, MAX_PATH);
-    if (!n || n >= MAX_PATH) return "";
-    WIN32_FILE_ATTRIBUTE_DATA a;
-    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &a)) return "";
-    return std::to_string(((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow) + " " +
-           std::to_string(((uint64_t)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime);
-}
-
-std::vector<Found> scan_files(const std::string& dir, const char* ext, bool recursive) {
-    std::vector<Found> out;
-    std::error_code ec;
-    auto take = [&](const fs::directory_entry& e) {
-        if (!e.is_regular_file(ec)) return;
-        if (*ext && !ends_with(lower(u8(e.path().filename())), ext)) return;
-        Found f;
-        f.path = u8(e.path());
-        f.size = e.file_size(ec);
-        f.time = (long long)e.last_write_time(ec).time_since_epoch().count();
-        out.push_back(std::move(f));
-    };
-    if (recursive) {
-        for (auto it = fs::recursive_directory_iterator(fs::u8path(dir), ec);
-             !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) take(*it);
-    } else {
-        for (auto it = fs::directory_iterator(fs::u8path(dir), ec);
-             !ec && it != fs::directory_iterator(); it.increment(ec)) take(*it);
-    }
-    std::sort(out.begin(), out.end(), [](const Found& a, const Found& b) { return a.path < b.path; });
-    return out;
-}
 struct ModScan { std::vector<Found> bundles, xl, texts; };   // the bundles and texts in content, all below itemxl
 
 std::string text_of(const Bytes& b) { return std::string(b.begin(), b.end()); }
-
-struct ModSettings {
-    struct Entry { bool enabled = true; long priority = 0; };
-    std::map<std::string, Entry> by_name;   // lower-case folder name
-};
-
-ModSettings read_mods_settings(const std::string& path) {
-    ModSettings ms;
-    Bytes b;
-    if (path.empty() || !read_file(path, b)) return ms;
-    std::istringstream in(text_of(b));
-    std::string line, section;
-    while (std::getline(in, line)) {
-        line = trim(line);
-        if (starts_with(line, "\xEF\xBB\xBF")) line = line.substr(3);
-        if (line.empty() || line[0] == ';' || line[0] == '#') continue;
-        if (line[0] == '[' && line.back() == ']') { section = lower(line.substr(1, line.size() - 2)); ms.by_name[section]; continue; }
-        size_t eq = line.find('=');
-        if (eq == std::string::npos || section.empty()) continue;
-        std::string k = lower(trim(line.substr(0, eq))), v = trim(line.substr(eq + 1));
-        if (k == "enabled") ms.by_name[section].enabled = v != "0";
-        if (k == "priority") ms.by_name[section].priority = std::strtol(v.c_str(), nullptr, 10);
-    }
-    return ms;
-}
-
-// Mod folders in the order they apply: the winner last.
-std::vector<std::string> mod_order(const std::string& mods_dir, const ModSettings& ms) {
-    std::vector<std::string> listed, rest;
-    for (auto& d : list_dirs(mods_dir)) {
-        std::string l = lower(d);
-        if (l == lower(OUTPUT_MOD) || l == lower(OUTPUT_MOD) + ".tmp" || l == lower(OUTPUT_MOD) + ".old" ||
-            l == "mod0000_mergedfiles")
-            continue;
-        auto it = ms.by_name.find(l);
-        if (it != ms.by_name.end()) { if (it->second.enabled) listed.push_back(d); }
-        else rest.push_back(d);
-    }
-    std::stable_sort(listed.begin(), listed.end(), [&](auto& a, auto& b) {
-        return ms.by_name.at(lower(a)).priority < ms.by_name.at(lower(b)).priority;
-    });
-    std::sort(rest.begin(), rest.end(), [](auto& a, auto& b) { return lower(a) < lower(b); });
-    std::vector<std::string> win_first = listed;
-    win_first.insert(win_first.end(), rest.begin(), rest.end());
-    std::reverse(win_first.begin(), win_first.end());
-    return win_first;
-}
 
 void stamp_add(std::string& st, const std::string& path) {
     std::error_code ec;
@@ -162,13 +66,6 @@ void stamp_add(std::string& st, const std::string& path) {
     auto size = fs::file_size(p, ec);
     auto t = fs::last_write_time(p, ec).time_since_epoch().count();
     st += path + "|" + std::to_string(size) + "|" + std::to_string((long long)t) + "\n";
-}
-
-std::string now_text() {
-    std::time_t t = std::time(nullptr);
-    char buf[32];
-    std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M:%S", std::localtime(&t));
-    return buf;
 }
 
 }  // namespace
@@ -213,7 +110,7 @@ BuildResult build(const BuildOptions& opt) {
         lap_start = now;
     };
 
-    // ---- inputs --------------------------------------------------------
+    // ----- inputs -----
     std::vector<std::string> vanilla_bundles;
     for (auto& d : list_dirs(opt.game + "\\content"))
         for (auto& b : find_files(opt.game + "\\content\\" + d, {".bundle"})) vanilla_bundles.push_back(b);
@@ -247,12 +144,10 @@ BuildResult build(const BuildOptions& opt) {
         auto a = std::chrono::steady_clock::now();
         parallel_for(mods.size(), [&](size_t i) {
             ModScan& sc = listed[i];
-            // the bundles, and the mod's own texts (<lang>.w3strings): `!append` to a text reads them
-            for (auto& f : scan_files(opt.mods_dir + "\\" + mods[i] + "\\content", "", false)) {
-                std::string l = lower(f.path);
-                if (ends_with(l, ".bundle")) sc.bundles.push_back(f);
-                else if (ends_with(l, ".w3strings")) sc.texts.push_back(f);
-            }
+            // the bundles (none without metadata.store, as the game skips them), and the mod's own texts
+            // (<lang>.w3strings): `!append` to a text reads them
+            sc.bundles = mod_bundles(opt.mods_dir + "\\" + mods[i]);
+            sc.texts = scan_files(opt.mods_dir + "\\" + mods[i] + "\\content", ".w3strings", false);
             sc.xl = scan_files(opt.mods_dir + "\\" + mods[i] + "\\itemxl", "", true);   // the YAMLs and own files
         }, opt.live ? 1 : build_threads());
         t_scan = std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count();
@@ -271,7 +166,7 @@ BuildResult build(const BuildOptions& opt) {
     std::vector<Found> merged_bundles;
     for (auto& d : list_dirs(opt.mods_dir))
         if (lower(d) == "mod0000_mergedfiles")
-            for (auto& f : scan_files(opt.mods_dir + "\\" + d + "\\content", ".bundle", false)) {
+            for (auto& f : mod_bundles(opt.mods_dir + "\\" + d)) {
                 merged_bundles.push_back(f);
                 stamp += f.path + "|" + std::to_string(f.size) + "|" + std::to_string(f.time) + "\n";
             }
@@ -296,7 +191,7 @@ BuildResult build(const BuildOptions& opt) {
         return res;
     }
 
-    // ---- vanilla -------------------------------------------------------
+    // ----- vanilla -----
     // lower path -> file; a later bundle wins, the load order counts from the first time a path is seen
     struct RawFile { std::string path; Bytes data; bool from_dlc_folder = false; int order = 0; };
     std::set<std::string> mod_dlc_files;                       // definition files of DLCs inside mods' bundles
@@ -397,7 +292,7 @@ BuildResult build(const BuildOptions& opt) {
     log("vanilla: " + std::to_string(index.files.size()) + " definition files");
     lap("vanilla");
 
-    // ---- mods ------------------------------------------------------------
+    // ----- mods -----
     Ledger led;
     std::map<std::string, std::map<std::string, std::string>> texts;
 
@@ -584,7 +479,7 @@ BuildResult build(const BuildOptions& opt) {
         apply_yaml(rel, y, rel);
     }
 
-    // --- the rules of the YAML files ---
+    // ----- the rules of the YAML files -----
     std::set<std::string> installed;                     // mods that are there and enabled
     for (auto& m : mods) installed.insert(lower(m));
     std::set<std::pair<std::string, std::string>> new_names;   // records some YAML makes ($base / $xml)
@@ -884,7 +779,7 @@ BuildResult build(const BuildOptions& opt) {
     }
 
     lap("look");
-    // ---- output ----------------------------------------------------------
+    // ----- output -----
     std::map<std::string, Bytes> out_files;
     std::vector<std::string> dirty;
     size_t yaml_warnings = 0;
@@ -954,14 +849,17 @@ BuildResult build(const BuildOptions& opt) {
             own_dlc |= starts_with(lower(f->path), lower(ITEMXL_DLC_ROOT) + "\\");
         }
     }
-    // The game takes a file from the mod that wins in mods.settings. ItemXL's output is found first by its name
-    // (mod00000_...) only among mods that are not listed there: a listed mod that replaces a file ItemXL writes
-    // would win with its own, unmerged file.
+    // The game takes a file from the mod that loads first (loads_before). A mod that does so with a file ItemXL
+    // writes wins with its own, unmerged file.
     {
-        auto self = ms.by_name.find(lower(OUTPUT_MOD));
-        if (self != ms.by_name.end() && !self->second.enabled) {
-            warn.push_back(std::string(OUTPUT_MOD) + " is disabled in mods.settings (Enabled=0): the game does not read "
-                           "ItemXL's result");
+        for (auto& n : ms.notes) {
+            warn.push_back(n);
+            yaml_warnings++;
+        }
+        const ModSettings::Entry* self = settings_of(OUTPUT_MOD, ms);
+        if (self && !self->enabled) {
+            warn.push_back(std::string(OUTPUT_MOD) + " is disabled in mods.settings (Enabled=0 or false): the game does "
+                           "not read ItemXL's result");
             yaml_warnings++;
         }
         for (auto& bf : merged_bundles)
@@ -971,10 +869,18 @@ BuildResult build(const BuildOptions& opt) {
         for (auto& path : dirty) {
             auto ov = overriders.find(lower(path));
             if (ov == overriders.end()) continue;
+            std::vector<std::string> shippers = ov->second;   // the mods with this file, ItemXL's output among them
+            shippers.push_back(OUTPUT_MOD);
+            if (order_undetermined(shippers, ms)) {
+                warn.push_back(path + ": a mod with this file has a section in mods.settings without a valid Priority, "
+                               "so it is not known whether the game reads ItemXL's result. Give every mod there a "
+                               "Priority, and " + std::string(OUTPUT_MOD) + " the lowest");
+                yaml_warnings++;
+            }
             for (auto& m : ov->second) {
-                auto e = ms.by_name.find(lower(m));
-                if (e == ms.by_name.end() || !e->second.enabled) continue;   // not listed: ItemXL's name comes first
-                if (self != ms.by_name.end() && self->second.priority <= e->second.priority) continue;
+                const ModSettings::Entry* e = settings_of(m, ms);
+                if (e && !e->enabled) continue;
+                if (loads_before(OUTPUT_MOD, m, ms)) continue;
                 if (!told.insert(m).second) continue;
                 warn.push_back(m + " replaces " + path + " and is listed in mods.settings before " + OUTPUT_MOD +
                                ": the game reads that mod's file, not ItemXL's result. Add [" + OUTPUT_MOD +

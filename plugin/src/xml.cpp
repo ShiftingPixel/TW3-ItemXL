@@ -13,7 +13,7 @@
 
 namespace itemxl {
 
-// ------------------------------------------------------------------ Node ----
+// ----- Node -----
 
 const std::string* Node::attr(const std::string& k) const {
     for (auto& a : attrs)
@@ -55,7 +55,7 @@ std::unique_ptr<Node> Node::clone() const {
     return n;
 }
 
-// ---------------------------------------------------------------- parser ----
+// ----- parser -----
 
 namespace {
 
@@ -280,7 +280,7 @@ std::unique_ptr<Node> xml_parse(const std::string& raw_text, std::string& error,
     return root;
 }
 
-// ---------------------------------------------------------------- writer ----
+// ----- writer -----
 
 static void esc_text(std::string& out, const std::string& t) {
     for (char c : t) {
@@ -369,7 +369,7 @@ std::unique_ptr<Node> xml_stripped(const Node& n) {
 
 std::string xml_canon(const Node& n) { return xml_to_string(*xml_stripped(n)); }
 
-// ---------------------------------------------------------- definitions ----
+// ----- definitions -----
 
 // gameplay\...\*.xml of the base game, and dlc\<name>\data\...\*.xml of a DLC (Hearts of Stone, Blood and
 // Wine, the free DLCs and the DLC folders of mods).

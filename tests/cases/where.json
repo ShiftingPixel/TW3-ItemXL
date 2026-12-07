@@ -1,0 +1,27 @@
+{
+  "about": "$where over many records: a record the change does not fit (Tolerant Bolt B has no weight) is left out with a line in the report; it is an error only when the change fits none of the records, and for a record named on its own",
+  "mods": {
+    "modWhere": {"own": "Mods/modWhere"}
+  },
+  "expect": {
+    "conflicts": 0,
+    "errors": 2,
+    "errors_contain_cpp": [
+      "Tolerant Bolt B: weight not found for !scale ($where 'Weightless tolerant bolts' fits none of its 1 record(s))",
+      "Tolerant Bolt B: weight not found for !offset"
+    ],
+    "report_contains": [
+      "[where]  modWhere: item 'Every tolerant bolt': 1 record(s): Tolerant Bolt A",
+      "[where]  modWhere: item 'Every tolerant bolt': left out 1 record(s) the change does not fit (first: item",
+      "Tolerant Bolt B: weight not found for !scale)"
+    ],
+    "contains": [
+      ["dlc/dlcitemxl/data/gameplay/items/itemxl.xml", "price=\"11\""],
+      ["dlc/dlcitemxl/data/gameplay/items/itemxl.xml", "weight=\"1\""],
+      ["dlc/dlcitemxl/data/gameplay/items/itemxl.xml", "price=\"20\""]
+    ],
+    "absent": [
+      ["dlc/dlcitemxl/data/gameplay/items/itemxl.xml", "price=\"21\""]
+    ]
+  }
+}

@@ -93,7 +93,7 @@ std::vector<Rec> targets(const std::vector<Rec>& hits) {
     return out;
 }
 
-// --------------------------------------------------------------- ledger ----
+// ----- ledger -----
 
 void Ledger::write(const std::vector<std::string>& fid, const std::string& mod, const std::string& kind,
                    const std::string& value) {
@@ -111,7 +111,7 @@ void Ledger::write(const std::vector<std::string>& fid, const std::string& mod, 
     last[id] = {mod, kind, value};
 }
 
-// -------------------------------------------------------- list children ----
+// ----- list children -----
 
 static std::string child_kind(const Node& el) {
     if (el.tag == "tags") return "tags";
@@ -196,7 +196,7 @@ static void write_counted(Node& el, const std::string& kind, const Counted& v, c
     }
 }
 
-// --------------------------------------------------------- named entries ----
+// ----- named entries -----
 
 static std::string entry_key(const Node& el) {
     for (auto* k : ENTRY_KEYS) if (el.attr(k)) return k;
@@ -326,7 +326,7 @@ static void apply_keyed(Node& el, const std::string& tag, const Value& val, std:
     }
 }
 
-// --------------------------------------------------------------- apply ----
+// ----- apply -----
 
 static bool parse_num(const std::string& s, double& out) {
     std::string t = trim(s);
@@ -516,7 +516,7 @@ static void apply_record(Node& el, const Value& spec, const std::vector<std::str
     }
 }
 
-// --------------------------------------------------------- ItemXL's DLC ----
+// ----- ItemXL's DLC -----
 // New records go to ItemXL's own DLC (reddlc.cpp mounts its two folders). The game reads every XML in
 // dlc\dlcitemxl\data\gameplay\items\ (and items_plus\ for New Game Plus), so the game's own files stay untouched.
 
@@ -740,10 +740,10 @@ static Value resolve_from(Index& index, const std::string& tag, const Value& spe
     return out;
 }
 
-// ---------------------------------------------------------------- extend ----
+// ----- extend -----
 // A DLC copy with on_conflict="extend" is laid over the record by the game: the fields it sets win. So a change
 // also goes to every such copy that sets the field itself, or the copy would put its own value back. Fields the copy
-// does not set stay away from it. Lists, as the game merges them (checked in the game, 11.11.2026):
+// does not set stay away from it. Lists, as the game merges them (checked in the game):
 //   tags            joined with the record's: an !append on the record is enough; !remove and a whole new list go
 //                   to the copy too, or the copy would bring the tag back
 //   base_abilities  the copy's list replaces the record's: the whole change goes to the copy
@@ -787,7 +787,7 @@ static void apply_extends(Index& index, const std::string& tag, const std::strin
     }
 }
 
-// ---------------------------------------------------------------- $where ----
+// ----- $where -----
 // A filter instead of a name: the change goes to every record of the tag that matches. Keys:
 //   name      a pattern (* and ?), or a list of patterns (any)       category  a value or a list (any)
 //   tags      all of them      tags_any  at least one      tags_none  none of them
@@ -886,11 +886,35 @@ static void apply_where(Index& index, const std::string& tag, const std::string&
         led.warnings.push_back(mod + ": " + tag + " '" + label + "': $where matches no record");
         return;
     }
-    std::string shown;
-    for (size_t i = 0; i < names.size() && i < 5; i++) shown += (i ? ", " : "") + names[i];
-    if (names.size() > 5) shown += ", ...";
-    led.wheres.push_back(mod + ": " + tag + " '" + label + "': " + std::to_string(names.size()) + " record(s): " + shown);
+    // A record the change does not fit (an operation's target is missing there) is left out and listed; the change
+    // is an error only when it fits none of them. Each record is tried on a copy first.
+    std::vector<std::string> fit, unfit_why;
     for (auto& n : names) {
+        std::vector<std::string> rid{tag, n};
+        Ledger trial;
+        for (auto& r : targets(index.get(tag, n))) {
+            auto copy = r.el->clone();
+            apply_record(*copy, resolve_from(index, tag, rest, r.file->path, rid, mod, trial), rid, mod, trial);
+        }
+        if (trial.errors.empty()) fit.push_back(n);
+        else unfit_why.push_back(trial.errors.front());
+    }
+    if (fit.empty()) {
+        led.errors.push_back(unfit_why.front() + " ($where '" + label + "' fits none of its " +
+                             std::to_string(names.size()) + " record(s))");
+        return;
+    }
+    std::string shown;
+    for (size_t i = 0; i < fit.size() && i < 5; i++) shown += (i ? ", " : "") + fit[i];
+    if (fit.size() > 5) shown += ", ...";
+    led.wheres.push_back(mod + ": " + tag + " '" + label + "': " + std::to_string(fit.size()) + " record(s): " + shown);
+    if (!unfit_why.empty()) {
+        std::string first = unfit_why.front();
+        if (starts_with(first, mod + ": ")) first = first.substr(mod.size() + 2);
+        led.wheres.push_back(mod + ": " + tag + " '" + label + "': left out " + std::to_string(unfit_why.size()) +
+                             " record(s) the change does not fit (first: " + first + ")");
+    }
+    for (auto& n : fit) {
         std::vector<std::string> rid{tag, n};
         auto tg = targets(index.get(tag, n));
         for (auto& r : tg) {
@@ -974,7 +998,7 @@ void apply_delta(Index& index, const Value& delta, const std::string& mod, Ledge
     }
 }
 
-// ----------------------------------------------------------------- diff ----
+// ----- diff -----
 
 // A number when the text reads as one ("5" -> 5, "0.30" -> 0.3), the text otherwise.
 static Value numify(const std::string& s) {
@@ -1223,7 +1247,7 @@ Value merge_file_deltas(const std::vector<std::pair<std::string, Value>>& per_fi
     return out;
 }
 
-// -------------------------------------------------------------- syntax ----
+// ----- syntax -----
 
 bool yaml_tag_known(const std::string& name) {
     static const char* const TAGS[] = {"append", "append-once", "prepend", "prepend-once", "remove", "scale", "offset",
@@ -1349,7 +1373,7 @@ Value expand(const Value& delta) {
     return out;
 }
 
-// ------------------------------------------------------------ shortcuts ----
+// ----- shortcuts -----
 // $sell / $loot / $recipe in an item: the records they need are made from them.
 
 static void add_loot(Value& loot, const std::string& item, const Value& where_in) {
@@ -1796,7 +1820,7 @@ Value split_new(Index& index, Value& delta) {
 
 namespace itemxl {
 
-// ------------------------------------------------------------ validation ----
+// ----- validation -----
 // Like TweakXL's log: what a YAML delta names must exist. What exists is taken from the game's own files (and the
 // DLC folders), plus every record the build made; there is no fixed schema for Witcher 3.
 

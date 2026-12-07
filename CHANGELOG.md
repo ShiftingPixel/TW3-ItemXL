@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.1 (unreleased)
+
+- The load order follows the game's rules: only folders starting with "mod" count, mods with a section in mods.settings come first, Enabled=false and a line the game cannot read are handled as the game does
+- Bundles without a metadata.store next to them are ignored, as the game ignores them
+- The report warns about a broken line in mods.settings, and when it is not known whether the game reads ItemXL's result because a mod there has no valid Priority
+- `$where`: records a change does not fit are left out and listed in the report; it is an error only when the change fits none of them
+- itemxl-cli reads the game folder from local_paths.json; `tools/paths.py` writes this file
+- `build.bat cli` builds only itemxl-cli.exe; without the TW3SE SDK only the CLI is built
+- itemxl-cli.exe is on every GitHub release, built there with a checksum and a build attestation
+- New check after game updates: `tests/test_game.py` compares the game's definition XMLs and the functions itemxl.ws uses with a baseline
+
 ## 1.2.0
 
 - Changes made while the game runs to a file that no mod had changed at the start no longer reload every entry of that file

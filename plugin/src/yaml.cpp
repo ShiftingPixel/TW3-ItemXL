@@ -17,7 +17,7 @@
 
 namespace itemxl {
 
-// ----------------------------------------------------------------- Value ----
+// ----- Value -----
 
 const Value* Value::get(const std::string& k) const {
     for (auto& kv : map)
@@ -157,7 +157,7 @@ std::string to_json(const Value& v) {
     return "null";
 }
 
-// --------------------------------------------------- scalar resolution ----
+// ----- scalar resolution -----
 
 static std::string no_underscores(std::string s) {
     s.erase(std::remove(s.begin(), s.end(), '_'), s.end());
@@ -227,7 +227,7 @@ Value yaml_resolve_scalar(const std::string& t) {
     return Value::str(t);
 }
 
-// ---------------------------------------------------------------- parser ----
+// ----- parser -----
 
 namespace {
 
@@ -323,7 +323,7 @@ Value make_op(const std::string& tag, Value v, int line) {
     return o;
 }
 
-// -------------------------------------------------------- flow parser ----
+// ----- flow parser -----
 
 struct Flow {
     const std::string& s;
@@ -477,7 +477,7 @@ struct Flow {
     }
 };
 
-// ------------------------------------------------------- block parser ----
+// ----- block parser -----
 
 struct Block {
     std::vector<Line> L;

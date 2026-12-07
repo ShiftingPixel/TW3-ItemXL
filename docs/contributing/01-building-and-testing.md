@@ -40,6 +40,19 @@ This builds two programs from the same sources into `plugin\out\`:
 The version is set only in `plugin\src\version.hpp`; `version.rc` takes it from there into the version resource of
 both programs, which Windows shows under Properties → Details.
 
+`plugin\build.bat cli` builds only `itemxl-cli.exe`, which needs no TW3SE SDK; without the SDK `build.bat` builds
+only the CLI on its own.
+
+## Releases
+
+Between releases the version ends in `-dev` (`1.2.1-dev`), and `CHANGELOG.md` collects the changes under
+`## 1.2.1 (unreleased)`. To release, remove `-dev` in `version.hpp` and ` (unreleased)` in the changelog, and push to
+`main`. The workflow `.github\workflowselease.yml` then tags the commit (`v1.2.1`), builds `itemxl-cli.exe` with
+`build.bat cli`, and publishes a GitHub release with the exe, its SHA-256, a build attestation and the version's part
+of the changelog. It runs only for pushes that change `version.hpp` (or by hand: Actions → release → Run workflow),
+does nothing for a `-dev` version or one that already has a tag, and fails when the changelog has no section for the
+version. It runs no tests: run them before the release. `ItemXL.dll` goes to Nexus Mods by hand.
+
 ## Test
 
 ```powershell
@@ -59,6 +72,9 @@ python tests\run_all.py --build
 | `case …` | every `tests\cases\*.json` (see below) |
 | `output` | a rebuild replaces the output in place, removes stale files, and keeps unchanged output |
 | `live` | a live build (`--live`) of the examples with one price changed: one changed record with `on_conflict="replace"` in the normal and the New Game Plus XML, nothing written to the game's files, nothing against the same build |
+| `load order` | the winner of a file by the game's rules: `mods.settings` sections, priorities, `Enabled`, broken lines, folders without `mod` or without `metadata.store`, and the report's warnings |
+| `local paths` | `tools\paths.py` writes `local_paths.json`, and `itemxl-cli` takes the game folder from it (also from a list of folders) |
+| `game` | what ItemXL relies on in the game against `tests\game_baseline.txt`; see [After a game update](07-game-updates.md) |
 | `roundtrip` | every definition XML of the game read and written again; the written text reads back the same |
 
 The tests work in `%TEMP%\itemxl-tests`.

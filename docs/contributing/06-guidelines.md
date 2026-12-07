@@ -31,3 +31,5 @@
 - Each page shows working YAML. Names in examples are real records of the game or clearly invented ones.
 - Making game resources is covered by the [Witcher 3 REDkit documentation](https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit),
   not here.
+
+Next: [After a game update](07-game-updates.md).

@@ -9,7 +9,9 @@ Steps:
   3. browse, schema, script, appearance   see tests/test_*.py
   4. cases     every tests/cases/*.json: the mods are put together in the work folder (tools/paths.py: WORK), built
                by itemxl-cli, and checked against the case's expectations (report and written files)
-  5. roundtrip every definition XML of the game read and written again; the written text must read back the same
+  5. load order, local paths, output, live   see the functions of the same names
+  6. roundtrip every definition XML of the game read and written again; the written text must read back the same
+  7. game      what ItemXL relies on in the game against tests/game_baseline.txt (test_game.py)
 
 Everything a case needs is in the project or made from the game's own files. The sources of a mod or DLC folder:
   {"own": "Mods/modX"}        a folder of the case (tests/cases/<case>/...)
@@ -40,6 +42,7 @@ import test_schema  # noqa: E402
 import test_script  # noqa: E402
 import test_appearance  # noqa: E402
 import test_yaml  # noqa: E402
+import test_game  # noqa: E402
 
 WORK = paths.WORK
 
@@ -204,6 +207,110 @@ def run_case(path: str) -> None:
     step(f"case {name}", problems, f"{len(out)} files, {len(conflicts)} conflicts")
 
 
+def load_order() -> None:
+    """mods.settings and the Mods folder as the game reads them (modlist.cpp; the rules of Smooth UI Remastered's
+    mods_settings.py). modAlpha and modBeta replace def_item_bolts.xml with another price of Bodkin Bolt: the price
+    in ItemXL's output names the mod that won."""
+    w = os.path.join(WORK, "load_order")
+    rmtree(w)
+    mods = os.path.join(w, "Mods")
+    problems = []
+    for mod, price in (("modAlpha", "7"), ("modBeta", "8"), ("_modAaa", "9"), ("modAaa", "9")):
+        p = fetch({"override": [{"file": "gameplay\\items\\def_item_bolts.xml", "item": "Bodkin Bolt",
+                                 "attr": "price", "value": price}]}, "", os.path.join(mods, mod))
+        if p:
+            step("load order", [p])
+            return
+    # a folder not named mod*, and bundles without metadata.store: the game loads neither
+    os.remove(os.path.join(mods, "modAaa", "content", "metadata.store"))
+    settings = os.path.join(w, "mods.settings")
+    out = os.path.join(w, "out")
+
+    def build(text: str) -> tuple[str, str]:
+        with open(settings, "w", encoding="utf-8") as f:
+            f.write(text)
+        subprocess.run([paths.CLI, "build", "--game", paths.GAME, "--mods", mods, "--settings", settings, "--out", out,
+                        "--force"], capture_output=True)
+        b = os.path.join(out, "content", "blob0.bundle")
+        files = w3files.unpack(b) if os.path.isfile(b) else {}
+        xml = files.get("gameplay\\items\\def_item_bolts.xml", b"").decode("utf-8-sig", "replace")
+        m = re.search(r'<item\s+name\s*=\s*"Bodkin Bolt"[^>]*\bprice\s*=\s*"(\d+)"', xml)
+        rep_path = os.path.join(out, "itemxl_report.txt")
+        rep = open(rep_path, encoding="utf-8").read() if os.path.isfile(rep_path) else ""
+        winner = {"7": "modAlpha", "8": "modBeta", "9": "a mod the game does not load"}.get(m.group(1) if m else "", "?")
+        return winner, rep
+
+    for text, winner, why in [
+        ("", "modAlpha", "without mods.settings the names decide"),
+        ("[modAlpha]\nEnabled=false\n", "modBeta", "Enabled=false disables"),
+        ("[modAlpha]\nEnabled=0\n", "modBeta", "Enabled=0 disables"),
+        ("[modBeta]\nEnabled=1\n", "modBeta", "a section without Priority loads before mods without one"),
+        ("[modAlpha]\nPriority=0\n[modBeta]\nPriority=-1\n", "modAlpha", "a negative Priority is no priority"),
+        ("[modBeta]\nPriority=0\n[modAlpha]\nPriority=5\n[modBeta]\nPriority=9\n", "modBeta",
+         "a section twice: the first value counts"),
+        ("[modAlpha]\nPriority=5\n[bad name]\n[modBeta]\nPriority=0\n", "modAlpha",
+         "the game stops reading at a header with a space"),
+        ("; a comment\n[modBeta]\nPriority=0\n", "modAlpha", "a line before the first header: the file is ignored"),
+        ("[modBeta]\npriority=0\n[modAlpha]\nPriority=5\n", "modAlpha",
+         "only Priority spelled so counts (then the names decide)"),
+    ]:
+        got, rep = build(text)
+        if got != winner:
+            problems.append(f"mods.settings, {why}: {got} won, expected {winner}")
+    # the report: sections the game ignores, an unclear order, a mod listed before ItemXL's output
+    _, rep = build("[modAlpha]\nPriority=5\n[bad name]\n[modBeta]\nPriority=0\n")
+    if "mods.settings: the game stops reading at line 3" not in rep:
+        problems.append("no warning about the sections the game ignores")
+    _, rep = build("[modAlpha]\nEnabled=1\n[modBeta]\nPriority=0\n")
+    if "it is not known whether the game reads ItemXL's result" not in rep:
+        problems.append("no warning about an unclear load order")
+    if "modBeta replaces gameplay\\items\\def_item_bolts.xml and is listed in mods.settings before" not in rep:
+        problems.append("no warning about a mod that loads before ItemXL's output")
+    _, rep = build("[mod00000_ItemXL]\nPriority=0\n[modAlpha]\nPriority=1\n[modBeta]\nPriority=2\n")
+    if "WARNINGS: 0" not in rep:
+        problems.append("warnings although ItemXL's output loads first: " + rep[rep.find("WARNINGS"):][:300])
+    _, rep = build("[mod00000_ItemXL]\nEnabled=false\n")
+    if "mod00000_ItemXL is disabled in mods.settings" not in rep:
+        problems.append("no warning about ItemXL's output disabled with Enabled=false")
+    step("load order", problems, "mods.settings rules, folders not named mod*, bundles without metadata.store")
+
+
+def local_paths() -> None:
+    """A fresh copy of the repository: tools/paths.py writes local_paths.json with the game it found, and
+    itemxl-cli reads GAME from there (a list: the first path that exists; a wrong one gives the usual message)."""
+    w = os.path.join(WORK, "local_paths")
+    rmtree(w)
+    os.makedirs(os.path.join(w, "tools"))
+    os.makedirs(os.path.join(w, "plugin", "out"))
+    for f in ("__init__.py", "paths.py", "local_paths.py"):
+        shutil.copy(os.path.join(ROOT, "tools", f), os.path.join(w, "tools", f))
+    cli = os.path.join(w, "plugin", "out", "itemxl-cli.exe")
+    shutil.copy(paths.CLI, cli)
+    problems = []
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ITEMXL_")}
+    r = subprocess.run([sys.executable, os.path.join(w, "tools", "paths.py")], capture_output=True, text=True, env=env)
+    lp = os.path.join(w, "local_paths.json")
+    if not os.path.isfile(lp):
+        problems.append("tools/paths.py wrote no local_paths.json: " + r.stdout[-300:] + r.stderr[-300:])
+    elif paths.GAME and os.path.normcase(os.path.normpath(json.load(open(lp, encoding="utf-8")).get("GAME") or "")) != \
+            os.path.normcase(os.path.normpath(paths.GAME)):
+        problems.append(f"local_paths.json has another game folder: {open(lp, encoding='utf-8').read()}")
+    if "GAME" not in r.stdout:
+        problems.append("tools/paths.py printed nothing: " + r.stdout[-300:])
+
+    def show(game) -> subprocess.CompletedProcess:
+        with open(lp, "w", encoding="utf-8") as f:
+            json.dump({"GAME": game}, f)
+        return subprocess.run([cli, "show", "Bodkin Bolt"], capture_output=True, text=True, cwd=w)
+    r = show(os.path.join(w, "no game here"))
+    if r.returncode == 0 or "the game folder was not found" not in r.stderr:
+        problems.append(f"a wrong GAME in local_paths.json: {r.returncode} {r.stderr[-300:]}")
+    r = show([os.path.join(w, "no game here"), paths.GAME])
+    if r.returncode != 0 or "Bodkin Bolt" not in r.stdout:
+        problems.append(f"a list in local_paths.json: {r.returncode} {r.stderr[-300:]}")
+    step("local paths", problems, "tools/paths.py writes local_paths.json, itemxl-cli reads GAME from it")
+
+
 def report_sections(rep: str) -> dict:
     """The lists of the report: "CONFLICTS: n", "ERRORS: n", "WARNINGS: n", each followed by its indented lines."""
     out, cur = {}, None
@@ -316,7 +423,11 @@ def version() -> None:
     out = subprocess.run([paths.CLI, "version"], capture_output=True, text=True).stdout.strip()
     p = [] if out == f"ItemXL {want}" else [f"itemxl-cli version says {out!r}, version.hpp says {want}"]
     # the version resource (Windows: Properties > Details): VS_FIXEDFILEINFO starts with the signature 0xFEEF04BD
+    note = want
     for exe in ("ItemXL.dll", "itemxl-cli.exe"):
+        if exe == "ItemXL.dll" and not os.path.isfile(paths.DLL):
+            note += ", no ItemXL.dll (built without the TW3SE SDK)"   # build.bat cli: the tests need only the CLI
+            continue
         with open(os.path.join(ROOT, "plugin", "out", exe), "rb") as f:
             data = f.read()
         at = data.find(struct.pack("<I", 0xFEEF04BD))
@@ -325,9 +436,9 @@ def version() -> None:
             continue
         ms, ls = struct.unpack_from("<II", data, at + 8)
         got = f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}"
-        if got != want:
+        if got != want.split("-")[0]:   # the resource has only the numbers ("1.2.1" for "1.2.1-dev")
             p.append(f"{exe}: version resource {got}, version.hpp says {want}")
-    step("version", p, want)
+    step("version", p, note)
 
 
 def main() -> int:
@@ -347,9 +458,12 @@ def main() -> int:
     step("appearance", test_appearance.run(), "$appearance: CR2W, .xbm, texture.cache, templates, buffers0")
     for c in sorted(glob.glob(os.path.join(HERE, "cases", "*.json"))):
         run_case(c)
+    load_order()
+    local_paths()
     output()
     live()
     roundtrip()
+    step("game", *test_game.run())
     bad = sum(1 for _n, p, _x in results if p)
     print(f"\n{len(results) - bad} of {len(results)} steps ok ({time.time() - t0:.0f}s)")
     return 1 if bad else 0

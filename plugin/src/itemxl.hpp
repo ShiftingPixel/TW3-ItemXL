@@ -1,12 +1,24 @@
 // ItemXL - record-level deltas for The Witcher 3 item and ability definitions.
 //
 // The C++ core. The parts:
-//   bundle.cpp   reading .bundle files (zlib, lz4)
-//   xml.cpp      a small XML DOM that writes the same text as Python's ElementTree
-//   yaml.cpp     the YAML subset ItemXL files use (TweakXL style), with !append / !remove ... tags
-//   model.cpp    records, applying deltas, turning whole-file overrides into deltas, the conflict ledger
-//   pack.cpp     writing blob0.bundle and metadata.store
-//   build.cpp    the whole build: read the game, read the mods, merge, write mod00000_ItemXL
+//   util.cpp       strings, hashes, files, parallel_for (shared)
+//   bundle.cpp     reading .bundle files, zlib and lz4 (shared)
+//   yaml.cpp       the YAML subset of ItemXL and UIXL files; the tags come from yaml_tag_known (shared)
+//   cr2w.cpp       the game's resource format (shared)
+//   pack.cpp       writing blob0.bundle and metadata.store (shared)
+//   modlist.cpp    mod folders, load order, mods.settings, the build stamp (shared)
+//   folders.cpp    the game folder, local_paths.json, Documents, .ini files (shared)
+//   xml.cpp        a small XML DOM that writes the same text as Python's ElementTree
+//   model.cpp      records, applying deltas, turning whole-file overrides into deltas, the conflict ledger
+//   w3strings.cpp  the game's text files
+//   reddlc.cpp     the DLC definition that mounts ItemXL's definition XMLs
+//   texture.cpp    a mod's DDS files as .xbm and texture.cache entries
+//   appearance.cpp $appearance: models, textures, templates and icons of a mod
+//   script.cpp     itemxl.ws, the WitcherScript part
+//   live.cpp       live changes while the game runs
+//   build.cpp      the whole build: read the game, read the mods, merge, write mod00000_ItemXL
+//   browse.cpp     show, search, schema for writing YAML files
+//   plugin.cpp     the TW3SE plugin; cli.cpp the command-line tool
 #pragma once
 
 #include <cstdint>
@@ -22,7 +34,7 @@
 
 namespace itemxl {
 
-// ------------------------------------------------------------------ util ----
+// ----- util -----
 
 std::string lower(std::string s);
 std::string trim(const std::string& s);
@@ -41,7 +53,7 @@ void make_dirs(const std::string& dir);
 void parallel_for(size_t n, const std::function<void(size_t)>& fn, unsigned threads);
 unsigned build_threads();   // the threads a build uses: every logical processor
 
-// ----------------------------------------------------------- compression ----
+// ----- compression -----
 
 // zlib stream (header + deflate); false when the output would pass `limit` bytes
 bool zlib_inflate(const uint8_t* src, size_t n, Bytes& out, size_t limit = (size_t)-1);
@@ -49,7 +61,7 @@ bool zlib_inflate(const uint8_t* src, size_t n, Bytes& out, size_t limit = (size
 const size_t MAX_FILE_SIZE = (size_t)256 << 20;
 bool lz4_block_decompress(const uint8_t* src, size_t n, Bytes& out, size_t size);
 
-// ---------------------------------------------------------------- bundle ----
+// ----- bundle -----
 
 struct BundleEntry {
     std::string bundle;  // file path of the bundle
@@ -61,7 +73,7 @@ struct BundleEntry {
 std::vector<BundleEntry> bundle_entries(const std::string& path);
 bool bundle_read(const BundleEntry& e, Bytes& out);
 
-// ------------------------------------------------------------------- xml ----
+// ----- xml -----
 
 bool is_definition_xml(const std::string& depot_path);
 bool is_definition_data(const std::string& depot_path, const Bytes& data);   // also checks the text below a DLC
@@ -88,7 +100,7 @@ void xml_indent(Node& root, const std::string& space = "\t");
 std::string xml_canon(const Node& n);               // texts stripped, no tails: for equality
 std::unique_ptr<Node> xml_stripped(const Node& n);  // a copy with texts stripped and no tails
 
-// ------------------------------------------------------------------ yaml ----
+// ----- yaml -----
 
 struct Value;
 using Map = std::vector<std::pair<std::string, Value>>;
@@ -122,7 +134,7 @@ Value yaml_resolve_scalar(const std::string& plain);   // plain scalar -> null/b
 std::string to_json(const Value& v);                     // for the tests
 bool yaml_tag_known(const std::string& name);   // the project's tags, without "!" (defined outside yaml.cpp)
 
-// ----------------------------------------------------------------- model ----
+// ----- model -----
 
 struct DefFile {
     std::string path;   // depot path as the game spells it
@@ -191,7 +203,7 @@ Value shortcuts(Value& delta, const std::function<std::string(const std::string&
                 const std::function<bool(const std::string&, AlchemyLike&)>& alchemy_like = nullptr,
                 std::vector<AlchemyMade>* alchemy = nullptr, std::vector<std::string>* errors = nullptr);
 
-// ------------------------------------------------------------ validation ----
+// ----- validation -----
 // What a YAML delta names must exist (like TweakXL's log). The names come from the game's own files.
 struct Catalog {
     std::set<std::string> item_attrs, item_children, stats, crafters, levels;
@@ -202,7 +214,7 @@ std::vector<std::string> validate(Index& index, const Catalog& cat,
                                   const std::set<std::pair<std::string, std::string>>& records,
                                   const std::map<std::pair<std::string, std::string>, std::string>& mod_of);
 
-// ------------------------------------------------------------- w3strings ----
+// ----- w3strings -----
 // The game's text files: read the tables, decode a text when it is asked for (w3strings.cpp).
 struct W3Strings {
     Bytes data;
@@ -257,7 +269,7 @@ void append_texts(Index& index, const std::vector<TextAppend>& appends, Texts& t
 // all new records of all mods first, then applies the changes, so only equal values depend on the load order.
 Value split_new(Index& index, Value& delta);
 
-// ------------------------------------------------------------------ cr2w ----
+// ----- cr2w -----
 // The game's resource format (.w2ent, .w2mesh, .xbm): cr2w.cpp
 struct Cr2w {
     uint32_t version = 164, flags = 0, build = 0, table_count = 6;
@@ -281,7 +293,7 @@ struct Cr2w {
 };
 Bytes cr2w_retarget(const Bytes& data, const std::map<std::string, std::string>& paths, int& changed, std::string& error);
 
-// --------------------------------------------------------------- texture ----
+// ----- texture -----
 // DDS -> .xbm + texture.cache entry: texture.cpp
 struct TextureInfo {
     uint32_t width = 0, height = 0;
@@ -301,7 +313,7 @@ std::vector<Bytes> texture_pieces(const TextureInfo& info, const Bytes& pixels);
 Bytes make_xbm(const TextureInfo& info, uint32_t cache_key, const Bytes& resident);
 Bytes write_texture_cache(const std::vector<CacheTexture>& textures);
 
-// ------------------------------------------------------------ appearance ----
+// ----- appearance -----
 // $appearance: items with templates, models and textures of their own (appearance.cpp)
 struct AppearanceReq { std::string item, mod; Value spec; };
 struct ModFile { std::string mod, path, disk; };          // depot path, file on disk (<mod>\itemxl\files\...)
@@ -319,13 +331,57 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
                        const std::function<bool(const std::string&)>& game_has, AppearanceOut& out, Ledger& led,
                        std::vector<std::string>& warn);
 
-// ------------------------------------------------------------------ pack ----
+// ----- pack -----
 
 std::vector<std::string> walk_order(const std::vector<std::string>& paths);
 // Writes blob0.bundle and metadata.store into content_dir.
 bool write_content(const std::string& content_dir, const std::map<std::string, Bytes>& files, std::string& error);
 
-// ----------------------------------------------------------------- build ----
+// ----- folders -----
+bool is_game(const std::string& dir);          // has content\content0
+std::string find_game();                       // a folder above this program, GOG, Steam; "" if none
+std::string game_of_process();                 // <game> of <game>\bin\x64_dx12\witcher3.exe
+// A path from local_paths.json: in the current folder, or next to this program or up to two folders above
+// it (plugin\out -> the repository root). A list: the first path that exists.
+std::string local_path(const std::string& name);
+std::string module_folder();                   // the folder of the .dll or .exe this code is in
+std::string documents_folder();
+// A key of an .ini file, read as a plain file (GetPrivateProfileString does not see it through MO2's
+// virtual file system, plain reads do); def without the file, the section or the key.
+std::string ini_value(const std::string& file, const std::string& section, const std::string& key,
+                      const std::string& def);
+
+// ----- modlist -----
+
+#define OUTPUT_MOD "mod00000_ItemXL"
+
+struct Found { std::string path; uintmax_t size = 0; long long time = 0; };
+std::vector<std::string> list_dirs(const std::string& dir);
+std::vector<Found> scan_files(const std::string& dir, const char* ext, bool recursive);
+
+struct ModSettings {
+    struct Entry { bool enabled = true; long priority = -1; };   // -1: no valid Priority
+    std::map<std::string, Entry> by_name;   // lower-case section name
+    std::vector<std::string> notes;         // for the report: sections the game ignores, unclear ones
+};
+ModSettings read_mods_settings(const std::string& path);
+ModSettings parse_mods_settings(const std::string& file_text);
+const ModSettings::Entry* settings_of(const std::string& mod, const ModSettings& ms);
+// Folders in Mods\ the game loads: names starting with "mod" (a mod manager disables one by renaming it, e.g. ~mod).
+bool is_mod_folder(const std::string& name);
+// A mod's content\*.bundle; none without content\metadata.store, as the game ignores them then.
+std::vector<Found> mod_bundles(const std::string& mod_dir);
+// Whether mod a loads before mod b (so a's files win), by the game's rules.
+bool loads_before(const std::string& a, const std::string& b, const ModSettings& ms);
+// Whether the winner among mods that ship one file is unknown (a section without a valid Priority among them).
+bool order_undetermined(const std::vector<std::string>& shippers, const ModSettings& ms);
+// Mod folders in the order they apply: the winner last. The own output is left out.
+std::vector<std::string> mod_order(const std::string& mods_dir, const ModSettings& ms);
+// size and time of the DLL or EXE this code runs in: a new build changes the stamp
+std::string own_binary_stamp();
+std::string now_text();
+
+// ----- build -----
 
 struct BuildOptions {
     std::string game;            // game folder
@@ -354,7 +410,7 @@ struct BuildResult {
     int texts_written = 0;       // live builds: text files (tw3se\strings\<lang>.txt) whose content changed
 };
 
-// ------------------------------------------------------------------ live ----
+// ----- live -----
 // What a build changed against the output the game has loaded (live.cpp), as one definitions XML to mount.
 struct LiveDelta {
     std::string xml;                  // "" when no record changed

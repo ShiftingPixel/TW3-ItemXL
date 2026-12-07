@@ -6,13 +6,26 @@ When two mods change the same value, one of them has to win. ItemXL decides this
 between two mods that bring the same file, so the result matches what players expect from their mod order. ItemXL
 reads the order; it never writes or changes it.
 
-- If `Documents\The Witcher 3\mods.settings` exists, it lists mods with `Enabled` and `Priority`. The mod with the
-  **lowest `Priority`** wins. Mods with `Enabled=0` are left out. Mods missing from the file come after the listed
-  ones, sorted by name.
-- If there is no `mods.settings`, the game sorts the mods by folder name, and so does ItemXL.
+- Only folders whose names start with `mod` are mods. A mod manager that disables a mod by renaming it (`~modFoo`)
+  takes it out, and so does any other name (`_modFoo`). A bundle without a `metadata.store` next to it is not read.
+- Mods with a section in `mods.settings` (`Documents\The Witcher 3\mods.settings`) come first. `Enabled=0` or
+  `Enabled=false` leaves out this mod.
+- Among them, a lower `Priority` comes first when both mods have one; otherwise the folder names decide. A
+  section without a valid `Priority` (none, or a negative number) still counts as listed.
+- Mods without a section follow, sorted by folder name, as the game does without `mods.settings`.
 - Standalone files in `<game>\bin\itemxl\` come after all mods.
 - Within a mod, its files are applied in the order of their paths.
 
+These rules come from [Smooth UI Remastered](https://github.com/exscape/SmoothUIRemastered), used with the author's
+permission.
+
+ItemXL reads `mods.settings` the way the game does: only the keys spelled `Enabled` and `Priority` count; when a
+section appears twice, its first values count; and the game stops reading the file at a line it cannot parse (a
+header without `]` or with a space in the name, a line starting with `=`, or text before the first header), so
+the game ignores everything below such a line. ItemXL does the same, and the report warns so that you can fix
+the line.
+
+In the game's order, the mod at the **top** of the list wins: the lowest `Priority`, or the first folder name.
 ItemXL applies the changes in this order from the losing end to the winning end, so the change of the winning mod is
 the one that stays.
 
@@ -41,7 +54,9 @@ the game already sorts it there, before the two other mods that tools create:
 A mod that **is** listed in `mods.settings` comes before the ones that are not. If such a mod, or
 `mod0000_MergedFiles`, replaces a definition file ItemXL writes and comes before the output mod, the game reads that
 file and not ItemXL's result. ItemXL does not change `mods.settings`; the report warns when this happens and names
-the mod. The fix is an entry for the output mod with a `Priority` below every other mod's:
+the mod. When a listed mod with the same file has no valid `Priority`, it is not known which of the two the game
+reads, and the report warns as well. The fix is an entry for the output mod with a `Priority` below every other
+mod's, and a `Priority` for every mod listed there:
 
 ```
 [mod00000_ItemXL]

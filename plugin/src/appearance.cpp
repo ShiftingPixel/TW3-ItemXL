@@ -72,7 +72,7 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
                        const std::function<bool(const std::string&)>& game_has, AppearanceOut& out, Ledger& led,
                        std::vector<std::string>& warn) {
     const std::string dir = std::string(ITEMXL_DLC_ROOT) + "\\data\\items\\itemxl\\";
-    // ---- what the YAMLs say about files: icons (not a model texture) and texture groups
+    // ----- what the YAMLs say about files: icons (not a model texture) and texture groups -----
     static const std::set<std::string> GROUPS = {
         "CharacterDiffuse", "CharacterDiffuseWithAlpha", "CharacterNormal", "CharacterNormalmapGloss",
         "WorldDiffuse", "WorldDiffuseWithAlpha", "WorldNormal", "NormalmapGloss", "QualityColor", "QualityR",
@@ -93,7 +93,7 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
     }
     std::map<std::string, const ModFile*> by_path;
     for (auto& mf : files) by_path[lower(mf.path)] = &mf;
-    // ---- the mods' own files; a .dds becomes .xbm + texture.cache entry
+    // ----- the mods' own files; a .dds becomes .xbm + texture.cache entry -----
     for (auto& mf : files) {
         Bytes data;
         if (!read_file(mf.disk, data)) { warn.push_back(mf.mod + ": cannot read " + mf.disk); continue; }
@@ -128,7 +128,7 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
         }
     }
 
-    // ---- copies of templates, by source name and the replacements they got
+    // ----- copies of templates, by source name and the replacements they got -----
     std::map<std::string, std::string> copied;   // "<new name>" -> done
     std::set<std::string> no_dye;                 // items whose copied template has no dye appearances
     auto copy_template = [&](const std::string& mod, const std::string& item, const std::string& src_name,
@@ -271,7 +271,8 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
         }
     }
 
-    // ---- every file the copies use must be there: in the game or among the mods' files (else: invisible item)
+    // ----- files the copies use -----
+    // Every one must be there, in the game or among the mods' files; else the item is invisible.
     std::set<std::string> have;
     for (auto& kv : out.files) have.insert(lower(kv.first));
     for (auto& kv : out.files) {

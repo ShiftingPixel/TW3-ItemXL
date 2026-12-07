@@ -46,6 +46,17 @@ The report lists what each rule matched:
 
 A rule that matches nothing is a warning, so a typo in a filter does not go unnoticed.
 
+A change need not fit every record it matches. Where it does not fit a record (an operation needs a field or an entry
+that record lacks, such as `weight !scale 2` on a record without `weight`), that record is left out and the report
+says so in a second line:
+
+```
+[where]  modMyBalance: item 'Every crossbow': left out 1 record(s) the change does not fit (first: ...)
+```
+
+The change is an error only when it fits none of the records it matched. A change to one record named directly
+(without `$where`) that does not fit stays an error.
+
 ## `$if`
 
 A condition. At the top of a document it applies to the whole document, inside a record to that record only:

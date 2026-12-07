@@ -80,10 +80,27 @@ Only `plugin.cpp` includes the TW3SE header. Everything else builds without the 
 
 ## Shared code
 
-`util.cpp`, `bundle.cpp`, `yaml.cpp`, `cr2w.cpp` and `pack.cpp` are shared by ItemXL and UIXL: strings, hashes and
-files, reading the game's bundles, YAML, the CR2W resource format, and writing a bundle with its `metadata.store`.
-They are kept the same in both repositories, comments included. A change to one of them is made in both, word for
-word, and both test suites run before it is committed.
+These files are shared by ItemXL and UIXL:
+
+| File | What |
+|---|---|
+| `util.cpp` | strings, hashes, files, threads |
+| `bundle.cpp` | reading the game's bundles |
+| `yaml.cpp` | YAML |
+| `cr2w.cpp` | the CR2W resource format |
+| `pack.cpp` | writing a bundle with its `metadata.store` |
+| `modlist.cpp` | the mod folders and the load order as the game reads them |
+| `folders.cpp` | the game folder, `local_paths.json`, Documents, `.ini` files |
+| `tools/local_paths.py` | `local_paths.json` and finding the game, for the tests and tools |
+| `tests/gamecheck.py` | the game's version and script declarations, comparing with `tests/game_baseline.txt` |
+
+They are kept the same in both repositories, comments included; only the namespace and the project's header
+(`itemxl.hpp`, `uixl.hpp`) differ. A change to one of them is made in both, word for word, and both test suites run
+before it is committed.
+
+Each project keeps its own plugin (`plugin.cpp`: the names, the console command, what it watches while the game
+runs), its CLI commands, its tests and test cases, its documentation and its release workflow. These look alike in
+both, and a change that fits both is made in both, but they are not kept word for word.
 
 ## Design rules
 

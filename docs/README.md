@@ -47,6 +47,7 @@ How ItemXL works inside, for anyone who wants to change or improve the code.
 | [File formats](contributing/04-file-formats.md) | Bundles, CR2W, textures, DLC definitions, strings |
 | [Game behavior](contributing/05-game-behavior.md) | What was measured in the game and what the code relies on |
 | [Guidelines](contributing/06-guidelines.md) | Conventions for changes and pull requests |
+| [After a game update](contributing/07-game-updates.md) | What to check and change when the game is patched |
 
 ## Outside this documentation
 

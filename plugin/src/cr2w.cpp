@@ -198,7 +198,7 @@ Bytes Cr2w::write() {
     return out;
 }
 
-// ------------------------------------------------------------ properties ----
+// ----- properties -----
 
 // The value of a top-level property of an object: (offset of the value in data, its size), or {0, 0}.
 std::pair<size_t, size_t> Cr2w::find_prop(const Export& e, const std::string& prop) const {

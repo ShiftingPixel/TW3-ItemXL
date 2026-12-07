@@ -1,0 +1,17 @@
+# $where over records the change fits only partly: Tolerant Bolt B has no weight
+item:
+  Tolerant Bolt A:
+    $xml: '<item name="Tolerant Bolt A" category="junk" price="10" weight="0.5"/>'
+  Tolerant Bolt B:
+    $xml: '<item name="Tolerant Bolt B" category="junk" price="20"/>'
+  Every tolerant bolt:
+    $where: {name: "Tolerant Bolt *"}
+    price: !offset 1
+    weight: !scale 2
+---
+item:
+  Weightless tolerant bolts:          # fits none of its records: an error
+    $where: {name: "Tolerant Bolt B"}
+    weight: !scale 2
+  Tolerant Bolt B:                    # named on its own: an error as before
+    weight: !offset 1

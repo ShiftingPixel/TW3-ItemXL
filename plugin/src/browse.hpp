@@ -22,12 +22,12 @@ struct GameData {
     void overlay(const std::string& bundle_path);
 };
 
-struct Found {
+struct SearchHit {
     std::string tag, name, shown, category, file;
 };
 
 std::string show(GameData& g, const std::string& name, const std::string& tag = "");
-std::vector<Found> search(GameData& g, const std::string& text, const std::string& tag = "");
+std::vector<SearchHit> search(GameData& g, const std::string& text, const std::string& tag = "");
 std::string schema(GameData& g);
 // A YAML file to start from: a new record based on an existing one ("" and error set when there is no such record).
 std::string new_yaml(GameData& g, const std::string& name, const std::string& base, const std::string& tag,

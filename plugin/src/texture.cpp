@@ -12,7 +12,7 @@
 //   (Layout from the texcache tool of the TW3SE SDK.)
 // The .xbm keeps the small mips itself (from residentMipIndex on), the rest is read from the cache.
 //
-// Which compression and texture group a DDS gets (from 3000 textures of the game's characters, 10.11.2026):
+// Which compression and texture group a DDS gets (from 3000 textures of the game's characters):
 //   DXT1            TCM_DXTNoAlpha    CharacterDiffuse            (diffuse _d, ambient _a, specular _s)
 //   DXT5, name _n   TCM_NormalsGloss  CharacterNormalmapGloss     (normal map with gloss)
 //   DXT5            TCM_DXTAlpha      CharacterDiffuseWithAlpha
@@ -216,7 +216,7 @@ Bytes write_texture_cache(const std::vector<CacheTexture>& textures) {
     return out;
 }
 
-// ---------------------------------------------------------------- .xbm ----
+// ----- .xbm -----
 
 Bytes make_xbm(const TextureInfo& t, uint32_t cache_key, const Bytes& resident) {
     Cr2w f;

@@ -11,7 +11,7 @@ again; passing tests are not enough.
 | TW3SE runs plugins before the game compiles scripts and reads mods; the TW3SE author has confirmed this stays so | the build at plugin load is in time for the same game start |
 | A new definition XML in a mod's `gameplay\items\` is not read; new files need a DLC (`.reddlc` with a mounter) | new records go into ItemXL's DLC `dlcitemxl` |
 | The game finds a `.reddlc` in any bundle, also in `Mods\` | ItemXL's DLC lives in its output mod; DLCs inside mods' bundles are read as copies |
-| The mod with the lowest `Priority` in `mods.settings` wins; unlisted mods follow by name; without `mods.settings` the mods are sorted by name | `mod_order` reproduces this order and applies the winner last; the build warns when a listed mod would win over the output mod with a file ItemXL merged |
+| The game reads a file from the first bundle in the load order that has it: folders named `mod*` with a `metadata.store`; mods with a `mods.settings` section first (lower `Priority` first when both have a valid one, else by name), then the others by name, then the game. `mods.settings` is read as `modlist.cpp` describes (Enabled=false, first value of a repeated section, a bad line where the game stops reading: the rest is ignored and the report warns). These rules come from Smooth UI Remastered, used with the author's permission | `modlist.cpp` orders the mods the same way and applies the winner last; the output is named `mod00000_ItemXL` so that it sorts first; the build warns when a listed mod would win over it with a file ItemXL merged, or when that is not known |
 
 ## Settings
 

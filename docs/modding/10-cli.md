@@ -3,12 +3,12 @@
 `itemxl-cli.exe` is the same core as `ItemXL.dll`, as a program for the terminal. It reads the game's files without
 starting the game. Run it from PowerShell or the Command Prompt; double-clicking it only flashes a window.
 
-It is not released as a download: `plugin\build.bat` builds it from the source together with `ItemXL.dll`, as
-[Building and testing](../contributing/01-building-and-testing.md) describes. The `ItemXL.dll` on Nexus Mods is
-only for players.
+It is on every [GitHub release](https://github.com/ShiftingPixel/TW3-ItemXL/releases), built there from the
+release's source, or you build it yourself with `plugin\build.bat cli` ([Getting the CLI](01-getting-started.md#getting-the-cli)).
+The `ItemXL.dll` on Nexus Mods is only for players.
 
-In PowerShell, start it from its own folder with `.\itemxl-cli`. The game folder is found through Steam or GOG, or
-when the tool is somewhere inside the game folder; if not, add `--game "<game folder>"` to any command.
+In PowerShell, start it from its own folder with `.\itemxl-cli`. The game folder comes from `--game "<game folder>"`,
+then from `local_paths.json`, then from a folder above the tool, then from GOG or Steam.
 
 ## search
 

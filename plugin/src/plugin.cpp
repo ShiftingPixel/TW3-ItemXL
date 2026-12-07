@@ -48,69 +48,6 @@ static std::string g_env;
 static std::string g_game, g_out_mod;
 static itemxl::BuildOptions g_opt;          // the options of the start's build, for live builds
 
-static std::string utf8(const std::wstring& w) {
-    if (w.empty()) return {};
-    int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
-    std::string s((size_t)n, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), &s[0], n, nullptr, nullptr);
-    return s;
-}
-
-// <game>\bin\x64_dx12\witcher3.exe -> <game>
-static std::string game_folder() {
-    wchar_t buf[MAX_PATH * 4];
-    DWORD n = GetModuleFileNameW(nullptr, buf, (DWORD)(sizeof buf / sizeof buf[0]));
-    std::wstring p(buf, n);
-    for (int up = 0; up < 3; up++) {
-        size_t s = p.find_last_of(L"\\/");
-        if (s == std::wstring::npos) return {};
-        p.resize(s);
-    }
-    return utf8(p);
-}
-
-// the folder of ItemXL.dll (under MO2: the mod's folder through its virtual file system)
-static std::string dll_folder() {
-    HMODULE self = nullptr;
-    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       reinterpret_cast<LPCWSTR>(&dll_folder), &self);
-    wchar_t buf[MAX_PATH * 4];
-    DWORD n = GetModuleFileNameW(self, buf, (DWORD)(sizeof buf / sizeof buf[0]));
-    std::wstring p(buf, n);
-    size_t s = p.find_last_of(L"\\/");
-    return s == std::wstring::npos ? std::string() : utf8(p.substr(0, s));
-}
-
-// ItemXL.ini: [ItemXL] live=0 (anything else, or no file: on). Read as a plain file: GetPrivateProfileInt does not see
-// the file under MO2's virtual file system (UIXL's game test), plain reads do (ItemXL reads the mods the same way).
-// Returns the key's value, or def without the file or the key.
-static std::string ini_value(const char* key, const char* def) {
-    itemxl::Bytes b;
-    if (!itemxl::read_file(dll_folder() + "\\ItemXL.ini", b)) return def;
-    std::string all(b.begin(), b.end()), section;
-    size_t p = 0;
-    while (p < all.size()) {
-        size_t e = all.find('\n', p);
-        if (e == std::string::npos) e = all.size();
-        std::string line = itemxl::trim(all.substr(p, e - p));
-        p = e + 1;
-        if (line.empty() || line[0] == ';' || line[0] == '#') continue;
-        if (line[0] == '[') { section = itemxl::lower(line); continue; }
-        size_t eq = line.find('=');
-        if (section != "[itemxl]" || eq == std::string::npos) continue;
-        if (itemxl::lower(itemxl::trim(line.substr(0, eq))) == key) return itemxl::trim(line.substr(eq + 1));
-    }
-    return def;
-}
-
-static std::string documents_folder() {
-    PWSTR path = nullptr;
-    std::string out;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &path))) out = utf8(path);
-    CoTaskMemFree(path);
-    return out;
-}
-
 static void log_line(const std::string& m) {
     if (g_api) g_api->Log("ItemXL", "%s", m.c_str());
 }
@@ -124,7 +61,7 @@ static std::string report_excerpt() {
     return c == std::string::npos ? text : text.substr(c);
 }
 
-// ---- live changes ------------------------------------------------------------------------------------------------
+// ----- live changes -----
 
 namespace fs = std::filesystem;
 
@@ -453,9 +390,9 @@ TW3SE_EXPORT int TW3SE_PluginLoad(const TW3SE_Interface* api) {
     log_line("ItemXL " ITEMXL_VERSION ", " + g_env);
     try {
         itemxl::BuildOptions opt;
-        opt.game = game_folder();
+        opt.game = itemxl::game_of_process();
         opt.mods_dir = opt.game + "\\Mods";
-        std::string docs = documents_folder();
+        std::string docs = itemxl::documents_folder();
         opt.mods_settings = docs.empty() ? "" : docs + "\\The Witcher 3\\mods.settings";
         opt.out_mod = opt.mods_dir + "\\mod00000_ItemXL";
         opt.environment = g_env;
@@ -488,7 +425,8 @@ TW3SE_EXPORT int TW3SE_PluginLoad(const TW3SE_Interface* api) {
     // live changes: LuaReplyBytes came with interface 20, w3.items.mount with TW3SE 1.4.0 (checked when mounting)
     if (api->interfaceVersion >= 20 && !g_opt.mods_dir.empty()) {
         api->RegisterLuaFunction("itemxl_delta", &lua_delta, nullptr);
-        g_live_on = ini_value("live", "1") != "0";   // live=0: no watching; /itemxl reload and /itemxl live on still work
+        // live=0: no watching; /itemxl reload and /itemxl live on still work
+        g_live_on = itemxl::ini_value(itemxl::module_folder() + "\\ItemXL.ini", "ItemXL", "live", "1") != "0";
         if (!g_live_on) log_line("live: watching off (ItemXL.ini live=0); /itemxl reload still loads changes");
         g_watch = new std::thread(watch_loop);
     }

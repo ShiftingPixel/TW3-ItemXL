@@ -9,9 +9,23 @@ have edited a text file before. No REDkit, no WolvenKit, and no XML editing are 
 - [TW3SE](https://www.nexusmods.com/witcher3/mods/13837), The Witcher 3 Script Extender
 - `ItemXL.dll` in `<game>\bin\x64_dx12\tw3se\plugins\`
 - A text editor. [VS Code](11-vscode.md) is recommended: ItemXL gives it a schema with completion and checks.
-- [`itemxl-cli.exe`](10-cli.md), built from the source with `plugin\build.bat`: to look up records and check a mod without starting the game
+- [`itemxl-cli.exe`](10-cli.md): to look up records and check a mod without starting the game. Download it from
+  GitHub, see [Getting the CLI](#getting-the-cli)
 
-Players of your mod need the same: TW3SE, ItemXL, and your mod folder.
+Players of your mod need TW3SE, ItemXL, and your mod folder. They do not need the CLI.
+
+## Getting the CLI
+
+Download `itemxl-cli.exe` from the [latest release](https://github.com/ShiftingPixel/TW3-ItemXL/releases/latest)
+on GitHub. GitHub builds it from the release's source code; its SHA-256 is next to it, and
+`gh attestation verify itemxl-cli.exe --repo ShiftingPixel/TW3-ItemXL` checks that it was built there.
+
+The CLI finds the game through Steam or GOG, or when it is somewhere inside the game folder. Pass `--game` when the
+game is elsewhere, or put it in a `local_paths.json` next to `itemxl-cli.exe` (or in the folder you run it from):
+
+```json
+{"GAME": "D:/Games/The Witcher 3"}
+```
 
 ## 1. Make the mod folder
 

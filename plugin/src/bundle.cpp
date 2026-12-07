@@ -17,7 +17,7 @@
 
 namespace itemxl {
 
-// ------------------------------------------------------------------ zlib ----
+// ----- zlib -----
 // A plain inflate (RFC 1950/1951): stored, fixed and dynamic Huffman blocks.
 
 namespace {
@@ -176,7 +176,7 @@ bool zlib_inflate(const uint8_t* src, size_t n, Bytes& out, size_t limit) {
     return true;
 }
 
-// ------------------------------------------------------------------- lz4 ----
+// ----- lz4 -----
 
 bool lz4_block_decompress(const uint8_t* src, size_t n, Bytes& out, size_t size) {
     out.clear();
@@ -209,7 +209,7 @@ bool lz4_block_decompress(const uint8_t* src, size_t n, Bytes& out, size_t size)
     return out.size() == size;
 }
 
-// ---------------------------------------------------------------- bundle ----
+// ----- bundle -----
 
 static uint32_t u32(const uint8_t* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
 static uint64_t u64(const uint8_t* p) { return u32(p) | ((uint64_t)u32(p + 4) << 32); }

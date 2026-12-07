@@ -17,6 +17,8 @@
 //   itemxl-cli search <text> [--tag item] [--lang de]     records whose name or in-game name contains the text
 //   itemxl-cli new <name> --base <record> [--tag item] [--out file.yaml]   a YAML file to start a new record from
 //   itemxl-cli schema [--out itemxl.schema.json]          JSON schema for VS Code: completion and checks while typing
+//
+// GAME comes from --game, local_paths.json, a folder above this program, GOG or Steam (folders.cpp).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -76,63 +78,6 @@ static const char* USAGE =
     "  retarget <in> <out> <old path>=<new path> ...\n"
     "  version\n";
 
-// ---- the game folder, when --game is not given ----
-static bool is_game(const std::string& dir) {
-    std::error_code ec;
-    return !dir.empty() && std::filesystem::is_directory(std::filesystem::u8path(dir + "\\content\\content0"), ec);
-}
-
-static std::string reg_text(HKEY root, const char* key, const char* value) {
-    char buf[1024];
-    DWORD size = sizeof buf - 1;
-    if (RegGetValueA(root, key, value, RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY, nullptr, buf, &size) != ERROR_SUCCESS &&
-        RegGetValueA(root, key, value, RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS)
-        return "";
-    buf[sizeof buf - 1] = 0;
-    return buf;
-}
-
-// 1. a folder above this program (itemxl-cli inside the game folder); 2. GOG's registry entry of the game;
-// 3. Steam: every library of steamapps\libraryfolders.vdf. "" when none of them has the game.
-static std::string find_game() {
-    wchar_t exe[MAX_PATH * 2];
-    DWORD n = GetModuleFileNameW(nullptr, exe, (DWORD)(sizeof exe / sizeof exe[0]));
-    std::error_code ec;
-    for (auto p = std::filesystem::path(std::wstring(exe, n)).parent_path(); !p.empty(); p = p.parent_path()) {
-        if (is_game(p.u8string())) return p.u8string();
-        if (p == p.root_path()) break;
-    }
-    for (const char* id : {"1495134320", "1207664663", "1207664643"}) {            // GOG: Game of the Year, base game
-        std::string p = reg_text(HKEY_LOCAL_MACHINE, (std::string("SOFTWARE\\GOG.com\\Games\\") + id).c_str(), "path");
-        if (is_game(p)) return p;
-    }
-    std::string steam = reg_text(HKEY_LOCAL_MACHINE, "SOFTWARE\\Valve\\Steam", "InstallPath");
-    if (steam.empty()) steam = reg_text(HKEY_CURRENT_USER, "SOFTWARE\\Valve\\Steam", "SteamPath");
-    std::vector<std::string> libs;
-    if (!steam.empty()) libs.push_back(steam);
-    Bytes vdf;
-    if (!steam.empty() && read_file(steam + "\\steamapps\\libraryfolders.vdf", vdf)) {
-        // lines like:   "path"   "D:\\SteamLibrary"
-        for (auto& line : split(std::string(vdf.begin(), vdf.end()), '\n')) {
-            size_t k = line.find("\"path\"");
-            if (k == std::string::npos) continue;
-            size_t a = line.find('"', k + 6), b = a == std::string::npos ? a : line.find('"', a + 1);
-            if (b == std::string::npos) continue;
-            std::string p;
-            for (size_t i = a + 1; i < b; i++) {
-                if (line[i] == '\\' && i + 1 < b && line[i + 1] == '\\') i++;      // a doubled backslash is one
-                p += line[i];
-            }
-            libs.push_back(p);
-        }
-    }
-    for (auto& l : libs) {
-        std::string p = l + "\\steamapps\\common\\The Witcher 3";
-        if (is_game(p)) return p;
-    }
-    return "";
-}
-
 static bool flag(int argc, char** argv, const char* name) {
     for (int i = 1; i < argc; i++)
         if (std::strcmp(argv[i], name) == 0) return true;
@@ -155,9 +100,10 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::string game = arg(argc, argv, "--game");
+    if (game.empty()) game = local_path("GAME");
     if (game.empty()) game = find_game();
     static const std::set<std::string> NO_GAME = {"yaml", "reddlc", "unpack", "pack", "cr2w", "retarget", "xbm"};
-    if (game.empty() && !NO_GAME.count(cmd)) {
+    if (!is_game(game) && !NO_GAME.count(cmd)) {
         std::fprintf(stderr, "the game folder was not found; add --game \"<game folder>\"\n");
         return 2;
     }

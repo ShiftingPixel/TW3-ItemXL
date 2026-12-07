@@ -16,7 +16,7 @@ All sources are in `plugin/src/`. `itemxl.hpp` declares the core and is the best
 
 | File | Content |
 |---|---|
-| `build.cpp` | `build()`: stamp, reading the game and the mods, rules (`$requires`, `$after`, `$if`), the two passes, texts, appearances, checks, report, output. `mod_order` reads `mods.settings`, `scan_files` lists a folder once for stamp and build. |
+| `build.cpp` | `build()`: stamp, reading the game and the mods, rules (`$requires`, `$after`, `$if`), the two passes, texts, appearances, checks, report, output. |
 | `model.cpp` | records and deltas. `Index` (kind, name → copies), `targets` (copies a change goes to), `apply_delta`, `apply_record` (one record: attributes, lists, stats, operations), `apply_where` and `where_match` (`$where`), `apply_extends` (`extend` copies), `split_new` and `create` (new records), `resolve_from` (`!append-from`), `expand` (`$instances`, YAML tags), `shortcuts` (`$sell`, `$loot`, `$recipe`, `$alchemy`), `take_texts` and `append_texts` (`$text`), `diagram_names` and `alchemy_names` (names of diagrams and recipe items), `diff_files` (whole-file imports), `Ledger` (conflicts), `Catalog`, `validate`, `check_new_items` |
 | `appearance.cpp` | `$appearance`: `take_appearances` collects the requests, `build_appearances` copies and retargets templates, packs textures and icons, checks files and dyes, adds the DDS warnings; `cr2w_retarget` |
 | `script.cpp` | `itemxl_script`: the generated `itemxl.ws` and its notices |
@@ -45,6 +45,8 @@ All sources are in `plugin/src/`. `itemxl.hpp` declares the core and is the best
 
 | File | Content |
 |---|---|
+| `modlist.cpp` | mod folders and the load order as the game reads them: `mod_bundles`, `parse_mods_settings`, `loads_before`, `mod_order`, `order_undetermined`; `scan_files` lists a folder once for stamp and build |
+| `folders.cpp` | the game folder (`find_game`, `game_of_process`), `local_path` (`local_paths.json`), `module_folder`, `documents_folder`, `ini_value` |
 | `util.cpp` | strings (`lower`, `trim` with Unicode spaces, `split`), hashes (`fnv1a64`, `crc32`), files (`read_file`, `write_file`, `make_dirs`), number formatting (`fmt_double`), threads (`parallel_for`, `build_threads`) |
 
 ## Outside `plugin/src`
@@ -54,6 +56,8 @@ All sources are in `plugin/src/`. `itemxl.hpp` declares the core and is the best
 | `plugin/build.bat` | the build with Zig |
 | `tests/` | the test suite ([Building and testing](01-building-and-testing.md)) |
 | `tools/paths.py` | finds the game and the work folder for tests and tools |
+| `tools/local_paths.py` | `local_paths.json` and finding the game (shared with UIXL) |
+| `tests/gamecheck.py` | the parts of `test_game.py` shared with UIXL |
 | `tools/make_look_example.py` | builds the appearance example from the installed game |
 | `examples/` | the example mods ([Examples](../modding/14-examples.md)) |
 
