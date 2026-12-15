@@ -371,6 +371,10 @@ const ModSettings::Entry* settings_of(const std::string& mod, const ModSettings&
 bool is_mod_folder(const std::string& name);
 // A mod's content\*.bundle; none without content\metadata.store, as the game ignores them then.
 std::vector<Found> mod_bundles(const std::string& mod_dir);
+std::string output_stamp(const std::string& out_mod);   // the files of its content folder, for the stamp
+// the bundles and the texts (.w3strings) directly in the mod's content folder
+struct ModContent { std::vector<Found> bundles, texts; };
+ModContent mod_content(const std::string& mod_dir);
 // Whether mod a loads before mod b (so a's files win), by the game's rules.
 bool loads_before(const std::string& a, const std::string& b, const ModSettings& ms);
 // Whether the winner among mods that ship one file is unknown (a section without a valid Priority among them).

@@ -18,8 +18,10 @@ stamp ─▶ game files ─▶ mods ─▶ rules ─▶ new records ─▶ chang
 
 1. **Stamp.** `build()` lists the game's bundles, every mod folder (`content\*.bundle`, `content\*.w3strings`,
    `itemxl\**`) and the standalone YAML files, with sizes and times, plus `mods.settings` if there is one and ItemXL's
-   own binary. If the result equals `itemxl.stamp` in the
-   output, nothing changed and the build ends. Each folder is listed once; the lists are reused below.
+   own binary. The end of the stamp lists the files in the output's `content` folder with their sizes
+   (`output_stamp`), so a missing or cut file is built again. If the result equals `itemxl.stamp` in the
+   output, nothing changed and the build ends. `mod00000_UIXL` is left out: it has no items, and UIXL writes it after
+   ItemXL's build. Each folder is listed once; the lists are reused below.
 2. **Game files.** Every definition XML of the game's bundles and of `<game>\dlc` is read and parsed into a `DefFile` object each
    (`xml.cpp`), together with the definition files of DLCs inside mods' bundles. A second, untouched copy serves as
    the vanilla reference for imports and checks. `Index` maps (kind, name) to every copy of a record.
@@ -42,9 +44,9 @@ stamp ─▶ game files ─▶ mods ─▶ rules ─▶ new records ─▶ chang
    written into `<output>.tmp` first and moved into the output file by file (a file that cannot be moved is copied);
    stale files of older builds are removed only after that succeeded.
 
-Listing the mod folders, reading and unpacking the game's definition files, parsing them and loading the texts of
-all languages run on several threads (`parallel_for`, one per logical processor). Each thread fills only its own slot; the results
-are taken in the same order as before, so the output stays the same byte for byte.
+Listing the mod folders, reading the file lists of the mods' bundles, reading and unpacking the game's
+definition files, parsing them and loading the texts of all languages run on several threads (`parallel_for`, one per
+logical processor). Each thread fills only its own slot; the results are taken in the same order as before, so the output stays the same byte for byte.
 
 ## Changes while the game runs
 

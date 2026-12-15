@@ -357,7 +357,29 @@ def output() -> None:
     r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if "nothing changed" not in (r.stdout + r.stderr):
         problems.append("a second build without changes did not keep the output: " + (r.stdout + r.stderr)[-300:])
-    step("output", problems, "rebuild in place, stale files removed, unchanged inputs kept")
+    # UIXL's output is written after ItemXL's build at the same start: no reason to build again
+    ui = os.path.join(w, "Mods", "mod00000_UIXL", "content")
+    os.makedirs(ui, exist_ok=True)
+    open(os.path.join(ui, "blob0.bundle"), "wb").write(b"x")
+    open(os.path.join(ui, "metadata.store"), "wb").write(b"x")
+    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if "nothing changed" not in (r.stdout + r.stderr):
+        problems.append("a new mod00000_UIXL made ItemXL build again")
+    rmtree(os.path.dirname(ui))
+    # a file of the output is gone: built again, though the inputs are the same
+    blob = os.path.join(out, "content", "blob0.bundle")
+    os.remove(blob)
+    subprocess.run(args, capture_output=True)
+    if not os.path.isfile(blob):
+        problems.append("a missing file of the output was not built again")
+    # an output folder that cannot be made (a file is in its way)
+    blocked = os.path.join(w, "blocked")
+    open(blocked, "wb").write(b"x")
+    r = subprocess.run(args[:-1] + [os.path.join(blocked, "mod00000_ItemXL")], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if r.returncode == 0 or "cannot write" not in (r.stdout + r.stderr):
+        problems.append("an output that cannot be written is no error")
+    step("output", problems, "rebuild in place, stale files removed, unchanged inputs kept, missing files, not writable")
 
 
 def live() -> None:

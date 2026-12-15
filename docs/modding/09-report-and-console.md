@@ -6,8 +6,8 @@ Every build writes `<game>\Mods\mod00000_ItemXL\itemxl_report.txt`. It starts wi
 needs attention.
 
 ```
-ItemXL 1.2.0 build 2026-12-02 12:00:00  (0.6s)
-TW3SE 1.4.5 (interface 29), game build 6b070671
+ItemXL 1.2.1 build 2026-12-15 12:00:00  (0.6s)
+TW3SE 1.4.8 (interface 31), game build 6b070671
 
 [import] modSomeOldMod: 12 records from whole-file overrides
 [delta]  modMyMod: itemxl\my_mod.yaml (4 records)
@@ -79,9 +79,9 @@ ItemXL shows these notices in the game, in English:
 `<game>\bin\x64_dx12\tw3se\tw3se.log` has ItemXL's lines, all starting with `[ItemXL]`:
 
 ```
-12:00:00.231 [ItemXL] ItemXL 1.2.0, TW3SE 1.4.5 (interface 29), game build 6b070671
-12:00:01.843 [ItemXL] vanilla: 597 definition files
-12:00:02.929 [ItemXL] built: 51 files, 0 conflicts, 0 errors (2.6s: ...)
+12:00:00.231 [ItemXL] ItemXL 1.2.1, TW3SE 1.4.8 (interface 31), game build 6b070671
+12:00:02.330 [ItemXL] vanilla: 605 definition files
+12:00:03.665 [ItemXL] built: 53 files, 0 conflicts, 0 errors (3.3s: ...)
 ```
 
 Lines with `live:` come from [changes while the game runs](#changes-while-the-game-runs). Errors of the game's script

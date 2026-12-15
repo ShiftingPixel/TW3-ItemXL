@@ -6,6 +6,7 @@
 #include "itemxl.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <sstream>
@@ -42,6 +43,7 @@ std::string own_binary_stamp() {
 std::vector<Found> scan_files(const std::string& dir, const char* ext, bool recursive) {
     std::vector<Found> out;
     std::error_code ec;
+    const bool bundles = !std::strcmp(ext, ".bundle");
     auto take = [&](const fs::directory_entry& e) {
         if (!e.is_regular_file(ec)) return;
         if (*ext && !ends_with(lower(u8(e.path().filename())), ext)) return;
@@ -53,7 +55,11 @@ std::vector<Found> scan_files(const std::string& dir, const char* ext, bool recu
     };
     if (recursive) {
         for (auto it = fs::recursive_directory_iterator(fs::u8path(dir), ec);
-             !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) take(*it);
+             !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            take(*it);
+            // the game's scripts are most of its folders, and no bundle is there
+            if (bundles && lower(u8(it->path().filename())) == "scripts") it.disable_recursion_pending();
+        }
     } else {
         for (auto it = fs::directory_iterator(fs::u8path(dir), ec);
              !ec && it != fs::directory_iterator(); it.increment(ec)) take(*it);
@@ -172,10 +178,29 @@ bool is_mod_folder(const std::string& name) {
     return name.size() > 3 && lower(name.substr(0, 3)) == "mod";
 }
 
-std::vector<Found> mod_bundles(const std::string& mod_dir) {
-    std::error_code ec;
-    if (!fs::is_regular_file(fs::u8path(mod_dir + "\\content\\metadata.store"), ec)) return {};   // the game skips them
-    return scan_files(mod_dir + "\\content", ".bundle", false);
+// One listing for all of it: under Mod Organizer every look at a folder or file goes through its virtual file system
+ModContent mod_content(const std::string& mod_dir) {
+    ModContent out;
+    bool store = false;
+    for (auto& f : scan_files(mod_dir + "\\content", "", false)) {
+        std::string l = lower(f.path);
+        if (ends_with(l, "\\metadata.store")) store = true;
+        else if (ends_with(l, ".bundle")) out.bundles.push_back(std::move(f));
+        else if (ends_with(l, ".w3strings")) out.texts.push_back(std::move(f));
+    }
+    if (!store) out.bundles.clear();   // the game skips them
+    return out;
+}
+
+std::vector<Found> mod_bundles(const std::string& mod_dir) { return mod_content(mod_dir).bundles; }
+
+// The files in an output's content folder with their sizes: the end of its stamp. When one is gone or cut short (moved
+// by a mod manager, removed by a virus scanner), the stamp no longer matches and the next start builds again.
+std::string output_stamp(const std::string& out_mod) {
+    std::string out;
+    for (auto& f : scan_files(out_mod + "\\content", "", true))
+        out += "out " + lower(f.path.substr(out_mod.size())) + "|" + std::to_string(f.size) + "\n";
+    return out;
 }
 
 const ModSettings::Entry* settings_of(const std::string& mod, const ModSettings& ms) {

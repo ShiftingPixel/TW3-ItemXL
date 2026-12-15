@@ -79,7 +79,7 @@ ItemXL writes its result into `<game>\Mods\mod00000_ItemXL`:
 | `content\scripts\local\itemxl.ws` | a small script for the notices after loading a save |
 | `tw3se\strings\*.txt` | names and descriptions from `$text`, one file per language |
 | `itemxl_report.txt` | the [report](09-report-and-console.md) |
-| `itemxl.stamp` | what the last build was made from; used to skip unchanged starts |
+| `itemxl.stamp` | what the last build was made from and the files it wrote; used to skip unchanged starts |
 | `itemxl.items` | the new items of the last build; used to report items that are gone at the next build |
 
 Never edit these files: the next build replaces them. Deleting the folder is safe; ItemXL builds it again at the next

@@ -1,16 +1,15 @@
 # Troubleshooting
 
-Start with the [report](09-report-and-console.md): most problems are named there. For script problems, the TW3SE log
-(`<game>\bin\x64_dx12\tw3se\tw3se.log`) has the compiler's messages.
+Start with the [report](09-report-and-console.md): most problems are named there. The TW3SE log
+(`<game>\bin\x64_dx12\tw3se\tw3se.log`) has ItemXL's `[ItemXL]` lines and the script compiler's messages.
 
-## The game ends right after loading scripts
+## Nothing seems to happen at game start
 
-A script does not compile. The TW3SE log names the file and line. Common causes:
-
-- An event wrapped with a return type. Events always return `bool` implicitly; write
-  `@wrapMethod(CR4Player) function OnHolsteredItem(category : name, slotName : name)` without `: bool`.
-- A name literal with brackets or other signs, such as `'My Sword (Steel)'`; see [Scripts](12-scripts.md#item-names-in-scripts).
-- Two mods define the same field or method.
+- Is `ItemXL.dll` in `<game>\bin\x64_dx12\tw3se\plugins\` and TW3SE installed? The TW3SE log lists loaded plugins.
+- If nothing changed, ItemXL keeps the last output on purpose. To force a build, delete the folder
+  `Mods\mod00000_ItemXL` and start the game.
+- Does the TW3SE log say `cannot write ...`? ItemXL could not write its output: the game folder has no write rights, or a
+  program blocks it (a virus scanner, Windows' controlled folder access).
 
 ## My YAML file is not in the report
 
@@ -57,11 +56,17 @@ A script does not compile. The TW3SE log names the file and line. Common causes:
   (`silver_scabbards` / `steel_scabbards`). Bind one of the right kind through `player_override`.
 - Icon blank or missing: a DXT5 `.dds` of 64×128 (weapons, armor) or 64×64, set with `icon`.
 
-## Nothing seems to happen at game start
+## The game ends right after loading scripts
 
-- Is `ItemXL.dll` in `<game>\bin\x64_dx12\tw3se\plugins\` and TW3SE installed? The TW3SE log lists loaded plugins.
-- If nothing changed, ItemXL keeps the last output on purpose. Delete `Mods\mod00000_ItemXL\itemxl.stamp` to force a
-  build.
+A script does not compile. The TW3SE log has "compiler ERROR" with the file and line. Common causes:
+
+- An event wrapped with a return type. Events always return `bool` implicitly; write
+  `@wrapMethod(CR4Player) function OnHolsteredItem(category : name, slotName : name)` without `: bool`.
+- An event without a `return` on every path, or with an empty `return;`.
+- A write through a call's result (`GetSomething().field = x`) or an array method on it (`GetList().Size()`):
+  WitcherScript needs a local variable first.
+- A name literal with brackets or other signs, such as `'My Sword (Steel)'`; see [Scripts](12-scripts.md#item-names-in-scripts).
+- Two mods define the same field or method.
 
 ## The game crashes
 

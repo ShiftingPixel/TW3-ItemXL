@@ -102,7 +102,7 @@ your own template from one of the game's for [`$appearance`](07-appearance.md#wa
 itemxl-cli version
 ```
 
-Prints ItemXL's version, for example `ItemXL 1.2.0`.
+Prints ItemXL's version.
 
 ## Commands for tests
 

@@ -1,5 +1,9 @@
 # Load order and compatibility
 
+ItemXL exists so that item mods can work side by side. This page explains how changes of several mods combine, how
+ItemXL takes in mods that replace whole files, what the output mod needs from `mods.settings`, how it works with and
+without a mod manager, what happens when two mods cannot work together, and what happens after a game update.
+
 ## The load order
 
 When two mods change the same value, one of them has to win. ItemXL decides this the same way the game decides
@@ -29,21 +33,22 @@ In the game's order, the mod at the **top** of the list wins: the lowest `Priori
 ItemXL applies the changes in this order from the losing end to the winning end, so the change of the winning mod is
 the one that stays.
 
-### The output mod and `mods.settings`
+## The output mod and `mods.settings`
 
-The game has to read ItemXL's result instead of the files it was merged from, so the output mod comes first. By name
-the game already sorts it there, before the two other mods that tools create:
+The game has to read ItemXL's result (`Mods\mod00000_ItemXL`) instead of the files it was built from. Without
+`mods.settings`, the game sorts the mods by name, case ignored:
 
-| Priority | Mod | Made by |
+| Place | Mod | Made by |
 |---|---|---|
 | 0 | `mod00000_ItemXL` | ItemXL |
 | 1 | `mod00000_TW3SE_Files` | TW3SE, only when you use its loose files (`tw3se\files\`) |
-| 2 | `mod0000_MergedFiles` | Script Merger |
-| 3+ | every other mod | |
+| 2 | `mod00000_UIXL` | [UIXL](https://github.com/ShiftingPixel/TW3-UIXL), if you use it |
+| 3 | `mod0000_MergedFiles` | Script Merger |
+| 4+ | every other mod | |
 
-- **Script Merger:** use it as usual and merge everything it finds. ItemXL does not read `mod0000_MergedFiles`: it
-  reads the definition files of the original mods and merges them itself, field by field. The definition files
-  Script Merger merged are then left unused, as long as ItemXL comes first.
+- **Script Merger:** merge everything it finds, but delete `Mods\mod00000_ItemXL` before every run. Otherwise Script
+  Merger tries to merge ItemXL's output like a normal mod. ItemXL creates the folder again at the next start. It does
+  not read `mod0000_MergedFiles`, because it merges the definition files of the original mods itself, field by field.
 - **TW3SE's loose files:** ItemXL reads `mod00000_TW3SE_Files` like any other mod, so a definition file put there is
   merged too.
 - **TW3SE's own items:** Lua mods can make items with `w3.items` (TW3SE 1.4.0 and later). TW3SE keeps them in a DLC
@@ -51,18 +56,30 @@ the game already sorts it there, before the two other mods that tools create:
   loads two definitions for it, and it is not certain which one applies. The report lists each such name. Rename
   one of the two.
 
-A mod that **is** listed in `mods.settings` comes before the ones that are not. If such a mod, or
-`mod0000_MergedFiles`, replaces a definition file ItemXL writes and comes before the output mod, the game reads that
-file and not ItemXL's result. ItemXL does not change `mods.settings`; the report warns when this happens and names
-the mod. When a listed mod with the same file has no valid `Priority`, it is not known which of the two the game
-reads, and the report warns as well. The fix is an entry for the output mod with a `Priority` below every other
-mod's, and a `Priority` for every mod listed there:
+
+This order is enough when no mod is listed in `mods.settings`. But a mod that **is** listed comes before the mods that
+are not. When such a mod replaces a definition file that ItemXL writes and `mod00000_ItemXL` is not listed before it, the game reads
+that mod's file, and ItemXL's changes to it are missing. The report warns and names the mod:
+
+```
+modOtherSwords replaces gameplay\items\def_item_weapons.xml and is listed in mods.settings
+before mod00000_ItemXL: the game reads that mod's file, not ItemXL's result. ...
+```
+
+When a listed mod with the same file has no valid `Priority`, it is not known which of the two the game reads, and the
+report warns as well.
+
+ItemXL does not change `mods.settings`. The fix is an entry for the output mod with a `Priority` below every other mod's,
+and a `Priority` for every mod listed there:
 
 ```
 [mod00000_ItemXL]
 Enabled=1
 Priority=0
 ```
+
+A mod manager that writes `mods.settings` itself must give `mod00000_ItemXL` the same place. At the very first start, the output mod does not exist yet, so the mod manager cannot list it: close the game once after
+that start, check the load order, and start the game again.
 
 ## With and without a mod manager
 

@@ -45,13 +45,16 @@ only the CLI on its own.
 
 ## Releases
 
-Between releases the version ends in `-dev` (`1.2.1-dev`), and `CHANGELOG.md` collects the changes under
-`## 1.2.1 (unreleased)`. To release, remove `-dev` in `version.hpp` and ` (unreleased)` in the changelog, and push to
-`main`. The workflow `.github\workflowselease.yml` then tags the commit (`v1.2.1`), builds `itemxl-cli.exe` with
-`build.bat cli`, and publishes a GitHub release with the exe, its SHA-256, a build attestation and the version's part
-of the changelog. It runs only for pushes that change `version.hpp` (or by hand: Actions → release → Run workflow),
-does nothing for a `-dev` version or one that already has a tag, and fails when the changelog has no section for the
-version. It runs no tests: run them before the release. `ItemXL.dll` goes to Nexus Mods by hand.
+Versions have the form `X.Y.Z`. Between releases the version in `version.hpp` ends in `-dev` (`X.Y.Z-dev`), and
+`CHANGELOG.md` collects the changes under `## X.Y.Z (unreleased)`, where `X.Y.Z` is the next release.
+
+To release, remove `-dev` in `version.hpp` and ` (unreleased)` in the changelog, and push to `main`. The workflow
+`.github\workflows\release.yml` then tags the commit (`vX.Y.Z`), builds `itemxl-cli.exe` with `build.bat cli`, and
+publishes a GitHub release with the exe, its SHA-256, a build attestation and the version's part of the changelog.
+
+The workflow runs only for pushes that change `version.hpp` (or by hand: Actions → release → Run workflow). It does
+nothing for a `-dev` version or one that already has a tag, and fails when the changelog has no section for the version.
+It runs no tests: run them before the release. `ItemXL.dll` goes to Nexus Mods by hand.
 
 ## Test
 

@@ -56,7 +56,10 @@ std::vector<std::string> find_files(const std::string& dir, std::vector<std::str
 
 // The files of a mod folder the build looks at, found once: the stamp and the build use the same lists. Size and
 // time come from the directory listing itself (no further call per file).
-struct ModScan { std::vector<Found> bundles, xl, texts; };   // the bundles and texts in content, all below itemxl
+struct ModScan {
+    std::vector<Found> bundles, xl, texts;   // the bundles and texts in content, all below itemxl
+    std::vector<BundleEntry> defs;           // the definition files in the bundles, in the bundles' order
+};
 
 std::string text_of(const Bytes& b) { return std::string(b.begin(), b.end()); }
 
@@ -112,12 +115,19 @@ BuildResult build(const BuildOptions& opt) {
 
     // ----- inputs -----
     std::vector<std::string> vanilla_bundles;
+    std::string vanilla_stamp;                              // size and time come with the listing
+    auto add_bundles = [&](const std::string& dir) {
+        for (auto& f : scan_files(dir, ".bundle", true)) {
+            vanilla_bundles.push_back(f.path);
+            vanilla_stamp += f.path + "|" + std::to_string(f.size) + "|" + std::to_string(f.time) + "\n";
+        }
+    };
     for (auto& d : list_dirs(opt.game + "\\content"))
-        for (auto& b : find_files(opt.game + "\\content\\" + d, {".bundle"})) vanilla_bundles.push_back(b);
+        add_bundles(opt.game + "\\content\\" + d);
     size_t first_dlc_bundle = vanilla_bundles.size();       // from here on: bundles of DLC folders
     std::string dlc = opt.dlc_dir.empty() ? opt.game + "\\dlc" : opt.dlc_dir;
     for (auto& d : list_dirs(dlc))
-        for (auto& b : find_files(dlc + "\\" + d + "\\content", {".bundle"})) vanilla_bundles.push_back(b);
+        add_bundles(dlc + "\\" + d + "\\content");
 
     lap("game-list");
     ModSettings ms = read_mods_settings(opt.mods_settings);
@@ -133,8 +143,7 @@ BuildResult build(const BuildOptions& opt) {
     if (!opt.environment.empty()) stamp += opt.environment + "\n";
     Bytes msb;
     if (read_file(opt.mods_settings, msb)) stamp += "mods.settings " + std::to_string(fnv1a64(text_of(msb))) + "\n";
-    for (auto& b : vanilla_bundles) stamp_add(stamp, b);
-    lap("game-stat");
+    stamp += vanilla_stamp;
     std::map<std::string, ModScan> scans;                // each mod folder is listed once
     double t_scan = 0;
     {
@@ -146,14 +155,18 @@ BuildResult build(const BuildOptions& opt) {
             ModScan& sc = listed[i];
             // the bundles (none without metadata.store, as the game skips them), and the mod's own texts
             // (<lang>.w3strings): `!append` to a text reads them
-            sc.bundles = mod_bundles(opt.mods_dir + "\\" + mods[i]);
-            sc.texts = scan_files(opt.mods_dir + "\\" + mods[i] + "\\content", ".w3strings", false);
+            ModContent c = mod_content(opt.mods_dir + "\\" + mods[i]);
+            sc.bundles = std::move(c.bundles);
+            sc.texts = std::move(c.texts);
             sc.xl = scan_files(opt.mods_dir + "\\" + mods[i] + "\\itemxl", "", true);   // the YAMLs and own files
         }, opt.live ? 1 : build_threads());
         t_scan = std::chrono::duration<double>(std::chrono::steady_clock::now() - a).count();
         for (size_t i = 0; i < mods.size(); i++) {
-            stamp += "mod " + mods[i] + "\n";
             ModScan& sc = scans[mods[i]] = std::move(listed[i]);
+            // UIXL's output has no items, and UIXL writes it after ItemXL has built: stamping it would make ItemXL
+            // build again at the next start
+            if (lower(mods[i]) == "mod00000_uixl") continue;
+            stamp += "mod " + mods[i] + "\n";
             for (auto* list : {&sc.texts, &sc.bundles, &sc.xl})
                 for (auto& f : *list)
                     stamp += f.path + "|" + std::to_string(f.size) + "|" + std::to_string(f.time) + "\n";
@@ -163,13 +176,8 @@ BuildResult build(const BuildOptions& opt) {
     if (!opt.tw3se_items.empty()) stamp_add(stamp, opt.tw3se_items);
     // Script Merger's output is no input (ItemXL merges the original mods itself), but a definition file merged
     // there can win over ItemXL's result: its bundles are looked at for the warning below
-    std::vector<Found> merged_bundles;
-    for (auto& d : list_dirs(opt.mods_dir))
-        if (lower(d) == "mod0000_mergedfiles")
-            for (auto& f : mod_bundles(opt.mods_dir + "\\" + d)) {
-                merged_bundles.push_back(f);
-                stamp += f.path + "|" + std::to_string(f.size) + "|" + std::to_string(f.time) + "\n";
-            }
+    std::vector<Found> merged_bundles = mod_bundles(opt.mods_dir + "\\mod0000_MergedFiles");
+    for (auto& f : merged_bundles) stamp += f.path + "|" + std::to_string(f.size) + "|" + std::to_string(f.time) + "\n";
     {
         char b[96];
         std::snprintf(b, sizeof b, "%zu mods: listed %.2f  ", mods.size(), t_scan);
@@ -185,7 +193,7 @@ BuildResult build(const BuildOptions& opt) {
     std::string stamp_path = opt.out_mod + "\\itemxl.stamp";
     Bytes old_stamp;
     lap("stamp");
-    if (!opt.force && read_file(stamp_path, old_stamp) && text_of(old_stamp) == stamp) {
+    if (!opt.force && read_file(stamp_path, old_stamp) && text_of(old_stamp) == stamp + output_stamp(opt.out_mod)) {
         log("nothing changed, keeping " + opt.out_mod + " (" + laps + ")");
         res.built = false;
         return res;
@@ -226,18 +234,23 @@ BuildResult build(const BuildOptions& opt) {
     // A mod may bring its own DLC inside its bundle in Mods\ (the game finds a .reddlc in any bundle): its new
     // definition files are copies like a DLC folder's, in the mods' load order. A file the game already has is an
     // override of that file instead; the import below turns those into changes.
+    // The tables of the mods' bundles are read once, on several threads; the import below uses the same lists.
+    std::vector<ModScan*> mod_scans;
+    for (auto& m : mods) mod_scans.push_back(&scans[m]);
+    parallel_for(mod_scans.size(), [&](size_t i) {
+        for (auto& bf : mod_scans[i]->bundles)
+            for (auto& e : bundle_entries(bf.path))
+                if (is_definition_xml(e.name)) mod_scans[i]->defs.push_back(std::move(e));
+    }, threads);
     for (auto& m : mods) {
-        for (auto& bf : scans[m].bundles) {
-            for (auto& e : bundle_entries(bf.path)) {
-                if (!is_definition_xml(e.name) || !starts_with(lower(e.name), "dlc\\")) continue;
-                std::string key = lower(e.name);
-                if (raw.count(key)) continue;
-                Bytes data;
-                if (!bundle_read(e, data)) { warn.push_back(m + ": " + e.name + ": cannot read"); continue; }
-                if (!is_definition_data(e.name, data)) continue;
-                raw[key] = RawFile{e.name, std::move(data), true, (int)raw.size()};
-                mod_dlc_files.insert(key);
-            }
+        for (auto& e : scans[m].defs) {
+            std::string key = lower(e.name);
+            if (!starts_with(key, "dlc\\") || raw.count(key)) continue;
+            Bytes data;
+            if (!bundle_read(e, data)) { warn.push_back(m + ": " + e.name + ": cannot read"); continue; }
+            if (!is_definition_data(e.name, data)) continue;
+            raw[key] = RawFile{e.name, std::move(data), true, (int)raw.size()};
+            mod_dlc_files.insert(key);
         }
     }
 
@@ -401,34 +414,30 @@ BuildResult build(const BuildOptions& opt) {
         std::string dir = opt.mods_dir + "\\" + m;
         if (opt.auto_import) {
             std::vector<std::pair<std::string, Value>> per_file;
-            for (auto& bf : scans[m].bundles) {
-                const std::string& b = bf.path;
-                for (auto& e : bundle_entries(b)) {
-                    if (!is_definition_xml(e.name)) continue;
-                    auto v = base.find(lower(e.name));
-                    if (v == base.end()) continue;                 // a new file of the mod: not an override
-                    if (mod_dlc_files.count(lower(e.name))) continue;   // its own DLC: read as copies above
-                    overriders[lower(e.name)].push_back(m);
-                    Bytes data;
-                    std::string err;
-                    std::unique_ptr<Node> root;
-                    int dropped = 0;
-                    if (bundle_read(e, data)) root = xml_parse(text_of(data), err, &dropped);
-                    if (!root) { warn.push_back(b + ": " + e.name + " not parsed (" + err + ")"); continue; }
-                    if (dropped)
-                        warn.push_back(m + ": " + e.name + ": dropped " + std::to_string(dropped) +
-                                       " duplicate attribute(s), kept the first of each");
-                    DefFile mf;
-                    mf.path = e.name;
-                    mf.root = std::move(root);
-                    std::vector<std::string> missing;
-                    Value d = diff_files(*v->second, mf, &missing);
-                    if (!missing.empty())
-                        warn.push_back(m + ": " + e.name + " lacks " + std::to_string(missing.size()) +
-                                       " vanilla record(s) (first: " + missing[0] +
-                                       ") - kept as in the game (outdated whole-file override?)");
-                    if (!d.map.empty()) per_file.emplace_back(v->second->path, d);
-                }
+            for (auto& e : scans[m].defs) {
+                auto v = base.find(lower(e.name));
+                if (v == base.end()) continue;                 // a new file of the mod: not an override
+                if (mod_dlc_files.count(lower(e.name))) continue;   // its own DLC: read as copies above
+                overriders[lower(e.name)].push_back(m);
+                Bytes data;
+                std::string err;
+                std::unique_ptr<Node> root;
+                int dropped = 0;
+                if (bundle_read(e, data)) root = xml_parse(text_of(data), err, &dropped);
+                if (!root) { warn.push_back(e.bundle + ": " + e.name + " not parsed (" + err + ")"); continue; }
+                if (dropped)
+                    warn.push_back(m + ": " + e.name + ": dropped " + std::to_string(dropped) +
+                                   " duplicate attribute(s), kept the first of each");
+                DefFile mf;
+                mf.path = e.name;
+                mf.root = std::move(root);
+                std::vector<std::string> missing;
+                Value d = diff_files(*v->second, mf, &missing);
+                if (!missing.empty())
+                    warn.push_back(m + ": " + e.name + " lacks " + std::to_string(missing.size()) +
+                                   " vanilla record(s) (first: " + missing[0] +
+                                   ") - kept as in the game (outdated whole-file override?)");
+                if (!d.map.empty()) per_file.emplace_back(v->second->path, d);
             }
             Value delta = merge_file_deltas(per_file);
             if (!delta.map.empty()) {
@@ -1036,7 +1045,16 @@ BuildResult build(const BuildOptions& opt) {
         return res;
     }
     write_file(stage_mod + "\\itemxl_report.txt", res.report.data(), res.report.size());
-    if (res.ok) write_file(stage_mod + "\\itemxl.stamp", stamp.data(), stamp.size());
+    if (res.ok) {
+        stamp += output_stamp(stage_mod);
+        res.ok = write_file(stage_mod + "\\itemxl.stamp", stamp.data(), stamp.size());
+    }
+    if (!res.ok) {
+        std::string msg = "cannot write " + stage_mod + ": no rights to write there, or a program blocks it (a virus scanner, "
+                                        "Windows' controlled folder access)";
+        res.report += "\nERROR: " + msg + "\n";
+        log(msg);
+    }
     if (res.ok) {
         // The finished build goes into the output folder file by file, not by renaming folders: the folder keeps
         // its place (under a mod manager it may live in another mod than a new folder would), and a locked file
