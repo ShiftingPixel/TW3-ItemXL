@@ -20,6 +20,7 @@ Everything a case needs is in the project or made from the game's own files. The
   {"override": [...]}         a mod that replaces whole files of the game: each entry names a file of the game, an
                               item in it and the attribute to set; packed into content\blob0.bundle
 """
+import ctypes
 import glob
 import json
 import os
@@ -45,6 +46,16 @@ import test_yaml  # noqa: E402
 import test_game  # noqa: E402
 
 WORK = paths.WORK
+
+
+def locked(path: str):
+    """the file open so that others can read it, but neither write nor replace it; closed with CloseHandle"""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+    h = k.CreateFileW(path, 0x80000000, 1, None, 3, 0, None)   # GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING
+    if h in (None, ctypes.c_void_p(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return lambda: k.CloseHandle(ctypes.c_void_p(h))
 
 
 def rmtree(p: str) -> None:
@@ -372,6 +383,28 @@ def output() -> None:
     subprocess.run(args, capture_output=True)
     if not os.path.isfile(blob):
         problems.append("a missing file of the output was not built again")
+    # a locked file of the output: nothing is replaced, not even the files that could be
+    content = os.path.join(out, "content")
+    old = {n: os.stat(os.path.join(content, n)).st_mtime_ns for n in ("blob0.bundle", "metadata.store")}
+    free = locked(os.path.join(content, "metadata.store"))
+    r = subprocess.run(args + ["--force"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    free()
+    if r.returncode == 0 or "Nothing was changed" not in (r.stdout + r.stderr):
+        problems.append(f"a locked file of the output is no error: {(r.stdout + r.stderr)[-300:]}")
+    if old != {n: os.stat(os.path.join(content, n)).st_mtime_ns for n in old}:
+        problems.append("a locked file left a mix of old and new files")
+    # a read-only file is replaced
+    os.chmod(os.path.join(content, "blob0.bundle"), stat.S_IREAD)
+    r = subprocess.run(args + ["--force"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0 or old["blob0.bundle"] == os.stat(os.path.join(content, "blob0.bundle")).st_mtime_ns:
+        problems.append(f"a read-only file of the output was not replaced: {(r.stdout + r.stderr)[-300:]}")
+    # a locked report does not hold back the output, but the next start builds again
+    free = locked(os.path.join(out, "itemxl_report.txt"))
+    r = subprocess.run(args + ["--force"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    free()
+    if r.returncode != 0 or "cannot write 1 file" not in (r.stdout + r.stderr) or os.path.exists(os.path.join(out, "itemxl.stamp")):
+        problems.append(f"a locked report: {(r.stdout + r.stderr)[-300:]}")
+    subprocess.run(args + ["--force"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     # an output folder that cannot be made (a file is in its way)
     blocked = os.path.join(w, "blocked")
     open(blocked, "wb").write(b"x")
@@ -379,7 +412,7 @@ def output() -> None:
                        encoding="utf-8", errors="replace")
     if r.returncode == 0 or "cannot write" not in (r.stdout + r.stderr):
         problems.append("an output that cannot be written is no error")
-    step("output", problems, "rebuild in place, stale files removed, unchanged inputs kept, missing files, not writable")
+    step("output", problems, "rebuild in place, stale files removed, unchanged inputs kept, missing files, locked and read-only files, not writable")
 
 
 def live() -> None:

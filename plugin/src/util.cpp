@@ -126,6 +126,7 @@ bool write_file(const std::string& path, const void* data, size_t n) {
     std::ofstream f(u8path(path), std::ios::binary | std::ios::trunc);
     if (!f) return false;
     f.write((const char*)data, (std::streamsize)n);
+    f.close();   // writes the rest: a full disk may only show here
     return (bool)f;
 }
 

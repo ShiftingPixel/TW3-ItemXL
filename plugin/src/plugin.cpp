@@ -412,7 +412,7 @@ TW3SE_EXPORT int TW3SE_PluginLoad(const TW3SE_Interface* api) {
             char buf[256];
             std::snprintf(buf, sizeof buf, "ItemXL: %d files merged, %d conflicts, %d errors. Report: %s",
                           r.files_written, r.conflicts, r.errors, g_report_path.c_str());
-            g_summary = r.ok ? buf : "ItemXL could not write its output (see the line above); the game starts with the last good one, if there is one";
+            g_summary = r.ok ? buf : "ItemXL could not write its output (see the line above)";
         }
         log_line(g_summary);
     } catch (const std::exception& e) {

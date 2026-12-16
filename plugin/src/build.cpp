@@ -1051,53 +1051,21 @@ BuildResult build(const BuildOptions& opt) {
     }
     if (!res.ok) {
         std::string msg = "cannot write " + stage_mod + ": no rights to write there, or a program blocks it (a virus scanner, "
-                                        "Windows' controlled folder access)";
+                                        "Windows' controlled folder access), or the disk is full. The "
+                                        "game starts with the last good output, if there is one";
         res.report += "\nERROR: " + msg + "\n";
         log(msg);
     }
     if (res.ok) {
-        // The finished build goes into the output folder file by file, not by renaming folders: the folder keeps
-        // its place (under a mod manager it may live in another mod than a new folder would), and a locked file
-        // only fails that file instead of leaving no output at all. Files of an older build are removed after.
-        // Each file is moved (the stage is next to the output, on the same drive: no copy of a large bundle); where
-        // that fails, it is copied.
-        std::error_code sec;
-        auto stage = fs::u8path(stage_mod), dest = fs::u8path(opt.out_mod);
-        std::set<std::string> fresh;
-        std::vector<std::string> failed;
-        std::vector<std::pair<fs::path, fs::path>> moves;
-        for (auto& f : fs::recursive_directory_iterator(stage, sec)) {
-            if (!f.is_regular_file(sec)) continue;
-            auto rel = fs::relative(f.path(), stage, sec);
-            fresh.insert(lower(rel.u8string()));
-            moves.push_back({f.path(), dest / rel});
-        }
-        for (auto& mv : moves) {   // after the listing: moving files out while iterating the folder is not safe
-            fs::create_directories(mv.second.parent_path(), sec);
-            std::error_code ce;
-            fs::rename(mv.first, mv.second, ce);   // replaces an existing file
-            if (ce) {
-                ce.clear();
-                fs::copy_file(mv.first, mv.second, fs::copy_options::overwrite_existing, ce);
-            }
-            if (ce) failed.push_back(fs::relative(mv.first, stage, sec).u8string());
-        }
-        if (!failed.empty()) {
-            res.ok = false;
-            std::string msg = "cannot write " + std::to_string(failed.size()) + " file(s) of the output (first: " +
-                              failed[0] + "); is the game or a tool holding them?";
+        std::string msg;
+        res.ok = move_output(stage_mod, opt.out_mod, "itemxl.stamp", "", msg);
+        if (!msg.empty()) {
             res.report += "\nERROR: " + msg + "\n";
             log(msg);
-            fs::remove(dest / "itemxl.stamp", sec);       // so the next start builds again
-        } else {
-            std::vector<fs::path> stale;
-            for (auto& f : fs::recursive_directory_iterator(dest, sec))
-                if (f.is_regular_file(sec) && !fresh.count(lower(fs::relative(f.path(), dest, sec).u8string())))
-                    stale.push_back(f.path());
-            for (auto& p : stale) fs::remove(p, sec);
         }
         write_file(opt.out_mod + "\\itemxl_report.txt", res.report.data(), res.report.size());
-        fs::remove_all(stage, sec);
+        std::error_code sec;
+        fs::remove_all(fs::u8path(stage_mod), sec);
     } else {
         std::error_code sec;
         fs::remove_all(fs::u8path(stage_mod), sec);

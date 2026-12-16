@@ -41,7 +41,8 @@ stamp ─▶ game files ─▶ mods ─▶ rules ─▶ new records ─▶ chang
 8. **Checks.** `check_new_items` and `validate` compare what the YAML files named with the game's catalog.
 9. **Write.** Changed files (`dirty`) and ItemXL's DLC are packed into `blob0.bundle` (`pack.cpp`), geometry into
    `buffers0.bundle`, textures into `texture.cache`, plus `itemxl.ws` (`script.cpp`) and the report. Everything is
-   written into `<output>.tmp` first and moved into the output file by file (a file that cannot be moved is copied);
+   written into `<output>.tmp` first and moved into the output file by file (a file that cannot be moved is copied;
+   if one of the output files is locked, none is replaced: `move_output`);
    stale files of older builds are removed only after that succeeded.
 
 Listing the mod folders, reading the file lists of the mods' bundles, reading and unpacking the game's
@@ -92,7 +93,7 @@ These files are shared by ItemXL and UIXL:
 | `cr2w.cpp` | the CR2W resource format |
 | `pack.cpp` | writing a bundle with its `metadata.store` |
 | `modlist.cpp` | the mod folders and the load order as the game reads them |
-| `folders.cpp` | the game folder, `local_paths.json`, Documents, `.ini` files |
+| `folders.cpp` | the game folder, `local_paths.json`, Documents, `.ini` files, the finished build into the output |
 | `tools/local_paths.py` | `local_paths.json` and finding the game, for the tests and tools |
 | `tests/gamecheck.py` | the game's version and script declarations, comparing with `tests/game_baseline.txt` |
 

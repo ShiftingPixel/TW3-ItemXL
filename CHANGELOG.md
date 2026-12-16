@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2
+
+- When a file of `mod00000_ItemXL` is locked by another program, ItemXL keeps the last output as a whole. Before, it could leave a mix of new and old files
+- Read-only files in `mod00000_ItemXL` are replaced correctly
+- A full disk drive while ItemXL writes its output is now noticed correctly
+
 ## 1.2.1
 
 - The load order follows the game's rules exactly: folders whose names do not start with `mod` (such as `~modFoo`, disabled by a mod manager) are ignored, `Enabled=false` disables a mod, a section without a valid `Priority` still counts as listed, and a repeated section keeps its first values. Before, a disabled mod could still change items

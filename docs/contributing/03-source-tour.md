@@ -46,7 +46,7 @@ All sources are in `plugin/src/`. `itemxl.hpp` declares the core and is the best
 | File | Content |
 |---|---|
 | `modlist.cpp` | mod folders and the load order as the game reads them: `mod_content`, `mod_bundles`, `output_stamp`, `parse_mods_settings`, `loads_before`, `mod_order`, `order_undetermined`; `scan_files` lists a folder once for stamp and build |
-| `folders.cpp` | the game folder (`find_game`, `game_of_process`), `local_path` (`local_paths.json`), `module_folder`, `documents_folder`, `ini_value` |
+| `folders.cpp` | the game folder (`find_game`, `game_of_process`), `local_path` (`local_paths.json`), `module_folder`, `documents_folder`, `ini_value`, `move_output` (the finished build into the output folder) |
 | `util.cpp` | strings (`lower`, `trim` with Unicode spaces, `split`), hashes (`fnv1a64`, `crc32`), files (`read_file`, `write_file`, `make_dirs`), number formatting (`fmt_double`), threads (`parallel_for`, `build_threads`) |
 
 ## Outside `plugin/src`

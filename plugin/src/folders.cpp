@@ -1,4 +1,5 @@
-// Folders and settings files: the game folder, this program's folder, Documents, local_paths.json, an .ini file.
+// Folders and settings files: the game folder, this program's folder, Documents, local_paths.json, an .ini file,
+// the finished build moved into the output folder.
 //
 // The game folder, when no one gives it: a folder above this program, GOG's registry entry, Steam's libraries.
 #include <windows.h>
@@ -7,6 +8,7 @@
 #include "itemxl.hpp"
 
 #include <filesystem>
+#include <set>
 
 namespace fs = std::filesystem;
 
@@ -149,6 +151,80 @@ std::string ini_value(const std::string& file, const std::string& section, const
         if (lower(trim(line.substr(0, eq))) == lower(key)) return trim(line.substr(eq + 1));
     }
     return def;
+}
+
+// ----- the output -----
+
+// the file can be replaced or removed now. A read-only flag (on the plugin's own output) is taken off
+static bool replaceable(const fs::path& p) {
+    DWORD attr = GetFileAttributesW(p.c_str());
+    if (attr == INVALID_FILE_ATTRIBUTES) return GetLastError() == ERROR_FILE_NOT_FOUND || GetLastError() == ERROR_PATH_NOT_FOUND;
+    if (attr & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(p.c_str(), attr & ~FILE_ATTRIBUTE_READONLY);
+    for (DWORD access : {(DWORD)DELETE, (DWORD)GENERIC_WRITE}) {   // moving over it needs the first, copying the second
+        HANDLE h = CreateFileW(p.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                               OPEN_EXISTING, 0, nullptr);
+        if (h != INVALID_HANDLE_VALUE) { CloseHandle(h); return true; }
+    }
+    return false;
+}
+
+// File by file, not by renaming folders: the folder keeps its place (under a mod manager it may live in another mod
+// than a new folder would). Each file is moved (the stage is next to the output, on the same drive: no copy of a large
+// bundle); where that fails, it is copied. The files in folders (content, tw3se) belong together: they are all checked
+// before the first one is touched, and if one fails all the same, the bundle goes, so the game never reads a new
+// bundle with an old metadata.store. The files next to them (report, stamp) are only the plugin's own.
+bool move_output(const std::string& stage, const std::string& out_mod, const std::string& stamp_name,
+                 const std::string& keep, std::string& message) {
+    std::error_code ec;
+    const fs::path from = fs::u8path(stage), dest = fs::u8path(out_mod);
+    auto list = [](const fs::path& dir) {   // relative; complete before anything is moved
+        std::vector<fs::path> out;
+        std::error_code e;
+        for (auto it = fs::recursive_directory_iterator(dir, e); !e && it != fs::recursive_directory_iterator(); it.increment(e)) {
+            std::error_code fe;
+            if (it->is_regular_file(fe)) out.push_back(it->path().lexically_relative(dir));
+        }
+        return out;
+    };
+    std::vector<fs::path> files = list(from), stale;
+    std::set<std::string> fresh;
+    for (auto& f : files) fresh.insert(lower(u8(f)));
+    for (auto& f : list(dest))
+        if (!fresh.count(lower(u8(f))) && (keep.empty() || lower(u8(f.filename())) != keep)) stale.push_back(f);
+
+    for (auto* some : {&files, &stale})
+        for (auto& f : *some)
+            if (f.has_parent_path() && !replaceable(dest / f)) {
+                message = "cannot write " + u8(dest / f) + ": is the game or a tool holding it? Nothing was changed, the "
+                          "game starts with the last good output";
+                return false;
+            }
+    std::vector<fs::path> failed;
+    bool broken = false;
+    for (auto& f : files) {
+        std::error_code e;
+        fs::create_directories((dest / f).parent_path(), e);
+        replaceable(dest / f);   // takes a read-only flag off
+        fs::rename(from / f, dest / f, e);   // replaces an existing file
+        if (e) {
+            e.clear();
+            fs::copy_file(from / f, dest / f, fs::copy_options::overwrite_existing, e);
+        }
+        if (!e) continue;
+        failed.push_back(f);
+        broken |= f.has_parent_path();
+    }
+    if (!broken)
+        for (auto& f : stale) fs::remove(dest / f, ec);
+    if (failed.empty()) return true;
+    fs::remove(dest / fs::u8path(stamp_name), ec);   // so the next start builds again
+    message = "cannot write " + std::to_string(failed.size()) + " file(s) of the output (first: " + u8(failed[0]) +
+              "); is the game or a tool holding them?";
+    if (!broken) return true;
+    // without its metadata.store the game ignores a bundle
+    if (!fs::remove(dest / "content" / "metadata.store", ec) && ec) fs::remove(dest / "content" / "blob0.bundle", ec);
+    message += " The output is incomplete, so it was turned off: the game starts without it, and the next start builds again";
+    return false;
 }
 
 }  // namespace itemxl

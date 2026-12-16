@@ -6,7 +6,7 @@ Every build writes `<game>\Mods\mod00000_ItemXL\itemxl_report.txt`. It starts wi
 needs attention.
 
 ```
-ItemXL 1.2.1 build 2026-12-15 12:00:00  (0.6s)
+ItemXL 1.2.2 build 2026-12-15 12:00:00  (0.6s)
 TW3SE 1.4.8 (interface 31), game build 6b070671
 
 [import] modSomeOldMod: 12 records from whole-file overrides
@@ -79,7 +79,7 @@ ItemXL shows these notices in the game, in English:
 `<game>\bin\x64_dx12\tw3se\tw3se.log` has ItemXL's lines, all starting with `[ItemXL]`:
 
 ```
-12:00:00.231 [ItemXL] ItemXL 1.2.1, TW3SE 1.4.8 (interface 31), game build 6b070671
+12:00:00.231 [ItemXL] ItemXL 1.2.2, TW3SE 1.4.8 (interface 31), game build 6b070671
 12:00:02.330 [ItemXL] vanilla: 605 definition files
 12:00:03.665 [ItemXL] built: 53 files, 0 conflicts, 0 errors (3.3s: ...)
 ```
