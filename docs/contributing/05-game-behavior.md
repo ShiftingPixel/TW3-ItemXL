@@ -2,7 +2,7 @@
 
 ItemXL relies on how the game loads data. Where that is not documented, it was tested in the game. This page lists
 what was confirmed and what the code does because of it. When you change one of these areas, test it in the game
-again; passing tests are not enough.
+again. Passing tests (`tests\run_all.py`) are not enough, because they cannot show what the game does with a file.
 
 ## Loading
 
@@ -47,7 +47,7 @@ again; passing tests are not enough.
 | Behavior | Consequence |
 |---|---|
 | A wrapped `event` must not declare a return type | generated and example scripts follow it |
-| Name literals allow letters, digits, and spaces only, and there is no string-to-name conversion | documented for authors; scripts find such items by tag |
+| Name literals allow letters, digits and spaces only, and there is no string-to-name conversion | documented for authors; scripts find such items by tag |
 
 ## Loot
 

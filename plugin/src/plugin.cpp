@@ -13,10 +13,11 @@
 //   itemxl live on|off  watch the mods' itemxl folders while the game runs (on by default, for this session)
 //
 // Live changes (TW3SE 1.4.0 and later): a background thread looks at the YAML files in the mods' itemxl folders
-// (and <game>\bin\itemxl) about once a second (see watch_loop for what keeps it cheap). When one changed and stays the same for a moment, it builds in memory, compares
-// the result with the output the game loaded (live.cpp) and hands the changed records to the main thread, which
-// mounts them as one definitions XML through TW3SE's Lua (w3.files.set, w3.items.mount). Nothing on disk changes
-// but the report and the text files; the stamp stays old, so the next start builds the output again as usual.
+// (and <game>\bin\itemxl) about once a second (see watch_loop for what keeps it cheap). When one changed and stays
+// the same for a moment, it builds in memory, compares the result with the output the game loaded (live.cpp) and
+// hands the changed records to the main thread, which mounts them as one definitions XML through TW3SE's Lua
+// (w3.files.set, w3.items.mount). Nothing on disk changes but the report and the text files; the stamp stays old,
+// so the next start builds the output again as usual.
 //
 // Settings: ItemXL.ini next to ItemXL.dll; [ItemXL] live=0 turns the watching off from the start.
 #define WIN32_LEAN_AND_MEAN
@@ -28,10 +29,8 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <cwctype>
-#include <filesystem>
+#include <map>
 #include <mutex>
-#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -43,10 +42,10 @@
 
 static const TW3SE_Interface* g_api = nullptr;
 static std::string g_summary = "ItemXL has not run yet";
-static std::string g_report_path;
 static std::string g_env;
-static std::string g_game, g_out_mod;
 static itemxl::BuildOptions g_opt;          // the options of the start's build, for live builds
+
+static std::string report_path() { return g_opt.out_mod + "\\itemxl_report.txt"; }
 
 static void log_line(const std::string& m) {
     if (g_api) g_api->Log("ItemXL", "%s", m.c_str());
@@ -55,15 +54,13 @@ static void log_line(const std::string& m) {
 // The report with its CONFLICTS / ERRORS / WARNINGS parts first, cut to the reply size.
 static std::string report_excerpt() {
     itemxl::Bytes b;
-    if (g_report_path.empty() || !itemxl::read_file(g_report_path, b)) return "no report yet";
+    if (!itemxl::read_file(report_path(), b)) return "no report yet";
     std::string text(b.begin(), b.end());
     size_t c = text.find("CONFLICTS:");
     return c == std::string::npos ? text : text.substr(c);
 }
 
 // ----- live changes -----
-
-namespace fs = std::filesystem;
 
 static std::thread* g_watch = nullptr;   // never destroyed: a joinable std::thread at DLL unload would end the game
 static std::atomic<bool> g_stop{false}, g_live_on{true}, g_reload{false}, g_again{false};
@@ -101,8 +98,7 @@ static void live_log(const std::string& m) {
 // As a safety net each look is measured; should LOOK_STRIKES looks in a row cost more than LOOK_LIMIT_MS, the
 // watching stops for the session and the log says so (/itemxl reload still works). A look's cost is the thread's own
 // CPU time, not the time on the clock: the thread runs at the lowest CPU and I/O priority, so while the game is busy
-// (loading, compiling scripts) it waits long, and waiting costs the game nothing (UIXL's game test: 236 ms on the
-// clock for 10 files during the game's start).
+// (loading, compiling scripts) it waits long, and waiting costs the game nothing.
 static const double LOOK_LIMIT_MS = 50;   // CPU time of one look; GetThreadTimes counts in steps of about 16 ms
 static const int LOOK_STRIKES = 3;
 
@@ -113,9 +109,8 @@ static double thread_cpu_ms() {
     auto ticks = [](const FILETIME& t) { return (double)(((uint64_t)t.dwHighDateTime << 32) | t.dwLowDateTime); };
     return (ticks(kernel) + ticks(user)) / 10000.0;   // 100 ns units
 }
-static std::vector<std::wstring> g_yaml;     // the watched files; set before the thread starts, then its own
 
-static std::wstring wide(const std::string& s) { return fs::u8path(s).wstring(); }
+static std::vector<std::wstring> g_yaml;     // the watched files; set before the thread starts, then its own
 
 // size and date of each YAML file: one call per file, no folder listing
 static std::string signature(const std::vector<std::wstring>& files) {
@@ -286,23 +281,14 @@ static void live_build() {
 // /itemxl reload: the YAML files as the folders have them now (the one time the thread lists folders)
 static std::vector<std::wstring> list_yaml() {
     std::vector<std::wstring> out;
-    std::error_code ec;
-    std::vector<fs::path> folders;
-    for (auto& d : fs::directory_iterator(fs::u8path(g_opt.mods_dir), ec)) {
-        std::error_code de;
-        if (d.is_directory(de) && fs::is_directory(d.path() / "itemxl", de)) folders.push_back(d.path() / "itemxl");
-    }
-    folders.push_back(fs::u8path(g_opt.game + "\\bin\\itemxl"));
-    for (auto& f : folders) {
-        std::error_code fe;
-        for (auto it = fs::recursive_directory_iterator(f, fe); !fe && it != fs::recursive_directory_iterator();
-             it.increment(fe)) {
-            std::wstring e = it->path().extension().wstring();
-            for (auto& c : e) c = (wchar_t)towlower(c);
-            std::error_code re;
-            if ((e == L".yaml" || e == L".yml") && it->is_regular_file(re)) out.push_back(it->path().wstring());
+    auto add = [&](const std::string& dir) {
+        for (auto& f : itemxl::scan_files(dir, "", true)) {
+            std::string l = itemxl::lower(f.path);
+            if (itemxl::ends_with(l, ".yaml") || itemxl::ends_with(l, ".yml")) out.push_back(itemxl::to_wide(f.path));
         }
-    }
+    };
+    for (auto& mod : itemxl::list_dirs(g_opt.mods_dir)) add(g_opt.mods_dir + "\\" + mod + "\\itemxl");
+    add(g_opt.game + "\\bin\\itemxl");
     return out;
 }
 
@@ -333,7 +319,7 @@ static void watch_loop() {
             g_live_on = false;
             live_log("live: watching off for this session, " + std::to_string(LOOK_STRIKES) + " looks in a row at " +
                      std::to_string(g_yaml.size()) + " YAML file(s) cost " + std::to_string((int)cpu) +
-                     " ms of CPU time or more; /itemxl reload still loads changes");
+                     " ms of CPU time or more. /itemxl reload still loads changes");
             continue;
         }
         // build once the files stay the same for a second (an editor may save in steps)
@@ -345,6 +331,17 @@ static void watch_loop() {
     }
 }
 
+// the thread; an error in it ends the watching, not the game
+static void watch() {
+    try {
+        watch_loop();
+    } catch (const std::exception& e) {
+        live_log(std::string("live: watching off for this session: ") + e.what());
+    } catch (...) {
+        live_log("live: watching off for this session after an unknown error");
+    }
+}
+
 static void cmd_itemxl(const char* args, char* reply, uint32_t size) {
     std::string a = args ? itemxl::trim(args) : "";
     std::string out;
@@ -353,7 +350,7 @@ static void cmd_itemxl(const char* args, char* reply, uint32_t size) {
     else if (a == "report") out = report_excerpt();
     else if (a == "reload") {
         if (!g_watch) out = "live changes need TW3SE 1.4.0 or later";
-        else { g_reload = true; out = "ItemXL builds now; the TW3SE log says what was loaded"; }
+        else { g_reload = true; out = "ItemXL builds now. The TW3SE log says what was loaded"; }
     } else if (a == "live on" || a == "live off") {
         g_live_on = a == "live on";
         out = std::string("live changes ") + (g_live_on ? "on" : "off") + " for this session";
@@ -361,11 +358,15 @@ static void cmd_itemxl(const char* args, char* reply, uint32_t size) {
     else if (itemxl::starts_with(a, "show ")) {
         // reads the game's definitions and ItemXL's build over them (a few seconds)
         std::string name = itemxl::trim(a.substr(5));
-        itemxl::GameData g;
-        g.load(g_game, "", "");
-        g.overlay(g_out_mod + "\\content\\blob0.bundle");
-        out = itemxl::show(g, name);
-        if (out.empty()) out = "no record '" + name + "'";
+        try {
+            itemxl::GameData g;
+            g.load(g_opt.game, "", "");
+            g.overlay(g_opt.out_mod + "\\content\\blob0.bundle");
+            out = itemxl::show(g, name);
+            if (out.empty()) out = "no record '" + name + "'";
+        } catch (const std::exception& e) {
+            out = std::string("not read: ") + e.what();
+        }
     } else out = "usage: itemxl [version|report|show <name>|reload|live on|live off]";
     std::snprintf(reply, size, "%s", out.c_str());
 }
@@ -399,19 +400,16 @@ TW3SE_EXPORT int TW3SE_PluginLoad(const TW3SE_Interface* api) {
         // TW3SE's own items (w3.items), written by TW3SE 1.4.0 and later
         opt.tw3se_items = opt.game + "\\bin\\x64_dx12\\tw3se\\files\\dlc\\dlctw3se\\data\\gameplay\\items\\tw3se_items.xml";
         opt.log = log_line;
-        g_report_path = opt.out_mod + "\\itemxl_report.txt";
-        g_game = opt.game;
-        g_out_mod = opt.out_mod;
         g_opt = opt;
         log_line("game: " + opt.game);
         itemxl::BuildResult r = itemxl::build(opt);
-        for (auto& y : r.yaml_files) g_yaml.push_back(wide(y));
+        for (auto& y : r.yaml_files) g_yaml.push_back(itemxl::to_wide(y));
         if (!r.built) {
             g_summary = "ItemXL: nothing changed since the last start";
         } else {
             char buf[256];
             std::snprintf(buf, sizeof buf, "ItemXL: %d files merged, %d conflicts, %d errors. Report: %s",
-                          r.files_written, r.conflicts, r.errors, g_report_path.c_str());
+                          r.files_written, r.conflicts, r.errors, report_path().c_str());
             g_summary = r.ok ? buf : "ItemXL could not write its output (see the line above)";
         }
         log_line(g_summary);
@@ -427,8 +425,8 @@ TW3SE_EXPORT int TW3SE_PluginLoad(const TW3SE_Interface* api) {
         api->RegisterLuaFunction("itemxl_delta", &lua_delta, nullptr);
         // live=0: no watching; /itemxl reload and /itemxl live on still work
         g_live_on = itemxl::ini_value(itemxl::module_folder() + "\\ItemXL.ini", "ItemXL", "live", "1") != "0";
-        if (!g_live_on) log_line("live: watching off (ItemXL.ini live=0); /itemxl reload still loads changes");
-        g_watch = new std::thread(watch_loop);
+        if (!g_live_on) log_line("live: watching off (ItemXL.ini live=0). /itemxl reload still loads changes");
+        g_watch = new std::thread(watch);
     }
     return 1;   // stay loaded even after a failed build: the game starts with the last good output
 }

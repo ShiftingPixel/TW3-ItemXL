@@ -1,8 +1,8 @@
 # From ArchiveXL
 
 ArchiveXL lets a Cyberpunk 2077 mod add items with their own look without replacing game files. ItemXL's
-[`$appearance`](../modding/07-appearance.md) does this for The Witcher 3. The resources differ; the approach is the
-same: your files under paths of your own, and a framework that registers them.
+[`$appearance`](../modding/07-appearance.md) does this for The Witcher 3. The resources differ, but the approach is the
+same: your files under paths of your own and a framework that registers them.
 
 ## What corresponds to what
 
@@ -20,26 +20,26 @@ same: your files under paths of your own, and a framework that registers them.
 
 ## Two ways, as in ArchiveXL
 
-- **Reuse the game's setup, swap the files.** Name a game template with `from` and map the paths it uses to yours
-  with `replace`. ItemXL copies the template and the templates it includes and points the copies at your files.
-- **Bring your own template.** Name your own `.w2ent` with `from`. ItemXL mounts it as it is.
+- **Reuse the game's setup and swap the files** by naming a game template with `from` and mapping the paths it uses to
+  yours with `replace`. ItemXL copies the template and the templates it includes and points the copies at your files.
+- **Bring your own template** by naming your `.w2ent` with `from`. ItemXL mounts it as it is.
 
 Details and options: [Appearance](../modding/07-appearance.md).
 
 ## Not available in The Witcher 3
 
-- **Dynamic appearances** (ArchiveXL's substitutions for body type, gender, and other conditions): the game dresses
+- **Dynamic appearances** (ArchiveXL's substitutions for body type, gender and other conditions): The game dresses
   only Geralt. The one variation armor needs, "gloves worn", is set with `gloves`.
 - **Resource patching** of a game resource in place: ItemXL makes copies instead and points the item at them.
-- **Garment support layering**: an armor in Witcher 3 is one template per item.
+- **Garment support layering:** An armor in Witcher 3 is one template per item.
 
 ## Differences in the resources
 
-- Geometry in a `.buffer` file is only read from a bundle named `buffers0.bundle`; ItemXL puts it there. Without it
+- Geometry in a `.buffer` file is only read from a bundle named `buffers0.bundle`. ItemXL puts it there. Without it
   the model is invisible.
 - Dyes are appearances inside the template (`dye_*`), available for armors of quality 5.
 - Texture groups (`CharacterDiffuse`, `WorldDiffuse`, …) steer streaming and downscaling, as in RED4.
 
-Making the resources themselves is outside ItemXL; see the
+Making the resources themselves is outside ItemXL. See the
 [Witcher 3 REDkit documentation](https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit) and
 [WolvenKit 7](https://github.com/WolvenKit/WolvenKit-7-nightly).

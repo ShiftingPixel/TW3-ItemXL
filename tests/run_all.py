@@ -9,7 +9,7 @@ Steps:
   3. browse, schema, script, appearance   see tests/test_*.py
   4. cases     every tests/cases/*.json: the mods are put together in the work folder (tools/paths.py: WORK), built
                by itemxl-cli, and checked against the case's expectations (report and written files)
-  5. load order, local paths, output, live   see the functions of the same names
+  5. load order, local paths, check, output, live   see the functions of the same names
   6. roundtrip every definition XML of the game read and written again; the written text must read back the same
   7. game      what ItemXL relies on in the game against tests/game_baseline.txt (test_game.py)
 
@@ -24,13 +24,13 @@ import ctypes
 import glob
 import json
 import os
+import re
 import shutil
 import stat
 import struct
 import subprocess
 import sys
 import time
-import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -65,6 +65,8 @@ def rmtree(p: str) -> None:
         func(path)
     if os.path.isdir(p):
         shutil.rmtree(p, onexc=unlock)
+
+
 results: list[tuple[str, list[str], str]] = []    # (step, problems, note)
 _last = [time.time()]
 
@@ -322,6 +324,54 @@ def local_paths() -> None:
     step("local paths", problems, "tools/paths.py writes local_paths.json, itemxl-cli reads GAME from it")
 
 
+def check() -> None:
+    """itemxl-cli check: a mod with the mods next to it. modCheckA and modCheckB set the same price (a conflict of
+    both), modCheckAB only starts with the name of another mod, modCheckBad has an unknown key. Nothing is written."""
+    w = os.path.join(WORK, "check")
+    rmtree(w)
+    mods = os.path.join(w, "Mods")
+    for mod, text in (("modCheckA", "item:\n  Bodkin Bolt:\n    price: 5\n"),
+                      ("modCheckB", "item:\n  Bodkin Bolt:\n    price: 7\n"),
+                      ("modCheckAB", "item:\n  Bodkin Bolt:\n    weight: 0.07\n"),
+                      ("modCheckBad", "item:\n  Blunt Bolt:\n    $bogus: 1\n    price: 6\n"),
+                      ("~modCheckOff", "item:\n  Blunt Bolt:\n    $bogus: 1\n"),
+                      ("modCheckNone", None)):
+        os.makedirs(os.path.join(mods, mod, "itemxl" if text else "content"))
+        if text:
+            with open(os.path.join(mods, mod, "itemxl", "x.yaml"), "w", encoding="utf-8") as f:
+                f.write(text)
+    settings = os.path.join(w, "mods.settings")
+    with open(settings, "w", encoding="utf-8") as f:
+        f.write("[modCheckBad]\nEnabled=0\n")
+
+    def tree():
+        return sorted((r, tuple(d), tuple(f)) for r, d, f in os.walk(w))
+    before = tree()
+    problems = []
+    for mod, extra, code, last in [
+        ("modCheckA", [], 1, "modCheckA: 0 error(s), 1 conflict(s)"),
+        ("modCheckB\\", [], 1, "modCheckB: 0 error(s), 1 conflict(s)"),
+        ("modCheckAB", [], 0, "modCheckAB: OK"),
+        ("modCheckBad", [], 1, "modCheckBad: 1 error(s), 0 conflict(s)"),
+        ("modCheckBad", ["--settings", settings], 1, "modCheckBad was not checked: it is disabled in mods.settings"),
+        ("~modCheckOff", [], 1, "~modCheckOff was not checked: the game loads only folders whose names start with mod"),
+        ("modCheckNone", [], 1, "modCheckNone has no itemxl folder"),
+    ]:
+        r = subprocess.run([paths.CLI, "check", os.path.join(mods, mod), "--game", paths.GAME] + extra,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        lines = r.stdout.strip().splitlines() or [r.stderr]
+        if r.returncode != code or lines[-1] != last:
+            problems.append(f"check {mod} {extra}: exit code {r.returncode}, {lines[-1]!r}, expected {code}, {last!r}")
+        if "CONFLICTS: 1" not in lines or "packed: no, only checked" not in lines:
+            problems.append(f"check {mod}: the report of the whole build is missing")
+    r = subprocess.run([paths.CLI, "check", os.path.join(mods, "modNotThere"), "--game", paths.GAME], capture_output=True)
+    if r.returncode != 2:
+        problems.append(f"check of a missing folder: exit code {r.returncode}, expected 2")
+    if tree() != before:
+        problems.append("check wrote or removed files")
+    step("check", problems, "one mod with its neighbours: errors, conflicts, mods the game does not load; nothing written")
+
+
 def report_sections(rep: str) -> dict:
     """The lists of the report: "CONFLICTS: n", "ERRORS: n", "WARNINGS: n", each followed by its indented lines."""
     out, cur = {}, None
@@ -515,6 +565,7 @@ def main() -> int:
         run_case(c)
     load_order()
     local_paths()
+    check()
     output()
     live()
     roundtrip()

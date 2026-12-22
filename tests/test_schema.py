@@ -3,6 +3,7 @@ pass it, and each typo of the typos case has to be caught by it."""
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -16,7 +17,7 @@ from yamlref import load_all, plain  # noqa: E402
 from tools import paths  # noqa: E402
 
 # the typos case: what the schema has to find (a part of the path of each error)
-TYPOS = ["SlashingDamge", "prise", "crafter", "Steel ingott"]
+TYPOS = ["SlashingDamge", "prise", "crafter", "Steel ingott", "$bogus", "$incompatible"]
 
 
 def leaves(e):
@@ -103,6 +104,15 @@ def browse():
     found = cli("search", "Scherben-Schwert", "--tag", "item", "--lang", "de")
     if "Novigraadan sword 4_crafted" not in found:
         problems.append("search by the German name does not find Novigraadan sword 4_crafted: " + found[-500:])
+    # the columns are as wide as their longest entry, counted in characters (German names have umlauts)
+    rows = cli("search", "schwert", "--lang", "de").splitlines()[:-1]
+    ends = [re.search(r"\s+\S+$", x) for x in rows]
+    if len(rows) < 5 or any(not m for m in ends) or not any(ord(c) > 127 for x in rows for c in x):
+        problems.append("search 'schwert' --lang de: rows with umlauts expected: " + "\n".join(rows[:5]))
+    elif len({m.end() - len(m.group().strip()) for m in ends}) != 1:
+        problems.append("search: the file column does not start at the same place in every row")
+    elif min(len(m.group()) - len(m.group().strip()) for m in ends) != 2:
+        problems.append("search: the columns are wider than their longest entry")
     shown = cli("show", "Novigraadan sword 4_crafted", "--tag", "item")
     for f in (r"gameplay\items\def_item_crafting_weapons.xml", r"gameplay\items_plus\def_item_crafting_weapons.xml"):
         if f not in shown:

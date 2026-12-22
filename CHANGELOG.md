@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0
+
+- `itemxl-cli check <mod folder>` checks a mod together with the game and the mods next to it and prints the report, without writing anything. The exit code is 1 when the mod has an error or a conflict
+- A key with `$` that ItemXL does not know, or that is in the wrong place, is now an error in the report with the file, the record and the key. The rest of the record is still changed. Before, such a key in a record was ignored silently
+- The notice in the game about changes that could not be applied names at most three mods, then `and N more`
+- `itemxl-cli search` makes its columns as wide as their longest entry
+- Clearer wording in some messages of the report, the log and the console
+- `$after`: several mods in a chain, each after another, are now always put in the right order. Before, long chains could be reported as contradicting each other
+- YAML: a text written as a block (`|` or `>`) keeps its blank lines and everything after a `#`
+- `itemxl-cli` also finds the game when the path of its folder has characters outside the Windows language of the computer
+- `itemxl-cli unpack` writes no file outside the given folder, whatever the names in the bundle are
+- Docs: the command-line tool page now shows the syntax and options of every command, new sections on what the output mod needs to come first and what happens when a build fails, and clearer wording in many places
+
 ## 1.2.2
 
 - When a file of `mod00000_ItemXL` is locked by another program, ItemXL keeps the last output as a whole. Before, it could leave a mix of new and old files

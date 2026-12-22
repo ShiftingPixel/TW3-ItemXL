@@ -21,6 +21,7 @@
 //   BC4             TCM_QualityR      QualityR
 #include "itemxl.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 namespace itemxl {
@@ -100,7 +101,7 @@ bool read_dds(const Bytes& d, const std::string& name, TextureInfo& t, Bytes& pi
         else if (dxgi == 80) t.format = 14;
         else if (dxgi == 83) t.format = 15;
     } else if (!(pf_flags & 4) && bits == 32) t.format = 253;
-    if (!t.format) { error = "a DDS format the game does not use (" + fourcc + "); use DXT1, DXT5, BC4, BC5 or BC7"; return false; }
+    if (!t.format) { error = "a DDS format the game does not use (" + fourcc + "). Use DXT1, DXT5, BC4, BC5 or BC7"; return false; }
     bool normal = ends_with(lower(name.substr(0, name.rfind('.'))), "_n") ||
                   lower(name).find("_n0") != std::string::npos;
     switch (t.format) {

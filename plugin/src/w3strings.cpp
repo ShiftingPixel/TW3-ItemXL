@@ -32,7 +32,7 @@ bool vlq(const Bytes& d, size_t& p, uint32_t& v) {
     int shift = 6;
     bool more = b & 0x40;
     while (more) {
-        if (p >= d.size()) return false;
+        if (p >= d.size() || shift >= 32) return false;
         b = d[p++];
         v |= (uint32_t)(b & 0x7F) << shift;
         shift += 7;

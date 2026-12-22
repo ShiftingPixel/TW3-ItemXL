@@ -5,7 +5,7 @@ Needed by everything:
 
 Set a path in local_paths.json in the project root (not in git), or as ITEMXL_<NAME>, e.g.
 
-  {"GAME": "D:/SteamLibrary/steamapps/common/The Witcher 3"}
+  {"GAME": "D:/Games/The Witcher 3"}
 
 A value may be a list (one file for several machines): the first path that exists counts (tools/local_paths.py).
 """

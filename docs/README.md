@@ -1,11 +1,11 @@
 # ItemXL documentation
 
-ItemXL changes and adds Witcher 3 items, abilities, recipes, and loot through YAML files. The pages below explain
+ItemXL changes and adds Witcher 3 items, abilities, recipes and loot through YAML files. The pages below explain
 the whole framework. Pick the part that matches what you already know.
 
 ## For modders
 
-Start here if you want to build mods with ItemXL. The pages build on each other; read them in order the first time.
+Start here if you want to build mods with ItemXL. The pages build on each other. Read them in order the first time.
 
 | Page | What it covers |
 |---|---|
@@ -15,7 +15,7 @@ Start here if you want to build mods with ItemXL. The pages build on each other;
 | [Operations](modding/04-operations.md) | `!append`, `!remove`, `!scale`, `!offset` and the other operations |
 | [New items](modding/05-new-items.md) | `$base`, `$instances`, `$text`, merchants, loot, recipes, alchemy |
 | [Rules](modding/06-rules.md) | `$where`, `$if`, `$requires`, `$after` |
-| [Appearance](modding/07-appearance.md) | Own models, textures, templates, dyes, and icons |
+| [Appearance](modding/07-appearance.md) | Own models, textures, templates, dyes and icons |
 | [Load order and compatibility](modding/08-load-order-and-compatibility.md) | Conflicts, whole-file mods, XML override, script mods |
 | [Report and console](modding/09-report-and-console.md) | Reading the report, notices in the game, console commands, changes while the game runs |
 | [Command-line tool](modding/10-cli.md) | `itemxl-cli`: look up records, start a YAML file, check a mod |
@@ -31,9 +31,9 @@ For modders who know the Cyberpunk 2077 frameworks. Read [Getting started](moddi
 
 | Page | What it covers |
 |---|---|
-| [Witcher 3 for Cyberpunk modders](tweakxl-archivexl/01-witcher3-for-cyberpunk-modders.md) | Folders, load order, data, scripts, and tools of The Witcher 3 |
+| [Witcher 3 for Cyberpunk modders](tweakxl-archivexl/01-witcher3-for-cyberpunk-modders.md) | Folders, load order, data, scripts and tools of The Witcher 3 |
 | [From TweakXL](tweakxl-archivexl/02-from-tweakxl.md) | TweakDB records and flats compared with Witcher 3 definition records |
-| [From ArchiveXL](tweakxl-archivexl/03-from-archivexl.md) | `.xl` files, factories, and appearances compared with `$appearance` |
+| [From ArchiveXL](tweakxl-archivexl/03-from-archivexl.md) | `.xl` files, factories and appearances compared with `$appearance` |
 
 ## For contributors
 
@@ -45,13 +45,13 @@ How ItemXL works inside, for anyone who wants to change or improve the code.
 | [Architecture](contributing/02-architecture.md) | The build from game start to output, step by step |
 | [Source tour](contributing/03-source-tour.md) | Every source file and its main functions |
 | [File formats](contributing/04-file-formats.md) | Bundles, CR2W, textures, DLC definitions, strings |
-| [Game behavior](contributing/05-game-behavior.md) | What was measured in the game and what the code relies on |
+| [Game behavior](contributing/05-game-behavior.md) | What was confirmed in the game and what the code relies on |
 | [Guidelines](contributing/06-guidelines.md) | Conventions for changes and pull requests |
 | [After a game update](contributing/07-game-updates.md) | What to check and change when the game is patched |
 
 ## Outside this documentation
 
-- Making models, templates, and other game resources: the
+- Making models, templates and other game resources: the
   [Witcher 3 REDkit documentation](https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit) by CD PROJEKT RED.
 - The script extender ItemXL runs on: [TW3SE](https://www.nexusmods.com/witcher3/mods/13837).
 - The same approach for the interface: [UIXL](https://github.com/ShiftingPixel/TW3-UIXL).

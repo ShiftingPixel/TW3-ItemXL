@@ -1,0 +1,4 @@
+$after: [modThree]
+item:
+  Bodkin Bolt:
+    price: 402

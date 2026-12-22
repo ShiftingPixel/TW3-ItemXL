@@ -54,7 +54,7 @@ Elements inside the record are keys as well. How a value is read depends on what
 | ingredient list | `<ingredients><ingredient quantity="2" item_name="Steel ingot"/>` | `ingredients: {Steel ingot: 2}` |
 | anything else | any element | `player_override: {"!xml": "<player_override>...</player_override>"}` replaces it as XML |
 
-Lists are changed with [operations](04-operations.md); a plain list replaces the whole list.
+Lists are changed with [operations](04-operations.md). A plain list replaces the whole list.
 
 ## Stats
 
@@ -82,7 +82,7 @@ ability:
 `type` says how the game combines the stat with others: `base` is the starting value, `add` is added to it, `mult`
 multiplies it. Copy the `type` the game uses for that stat (see it with [`itemxl-cli show`](10-cli.md#show)).
 
-Write a stat always as a mapping (or with `!scale` / `!offset`). A plain number such as `SlashingDamage: 150` would be
+Always write a stat as a mapping (or with `!scale` / `!offset`). A plain number such as `SlashingDamage: 150` would be
 read as an attribute of the ability itself, not as the stat.
 
 ## Only one copy of a record
@@ -105,7 +105,7 @@ item:
     $xml: '<item name="Other Item" category="junk" price="1"/>'   # replaces the record completely
 ```
 
-Use both rarely: other mods may rely on the record.
+Use both rarely, because other mods may rely on the record.
 
 ## Several documents in one file
 
@@ -125,7 +125,7 @@ item:
 
 ## Anchors
 
-YAML anchors write a value once and reuse it: `&name` marks it, `*name` repeats it.
+With YAML anchors, you write a value once and reuse it. `&name` marks it, and `*name` repeats it.
 
 ```yaml
 item:
@@ -148,13 +148,16 @@ Keys starting with `$` are instructions to ItemXL, not fields of the record. Eac
 ## Checks
 
 ItemXL checks every record a file names against the game: unknown attributes and stats, abilities that do not exist,
-unknown merchants, ingredients, and craftsmen. These are warnings; the change is still made.
+unknown merchants, ingredients and craftsmen. These are warnings, and the change is still made.
 
 A field name that cannot be an XML name, for example one with a space in it, is an error: that field is left out and
 the rest of the record is changed. Written into a definition file, such a name would make the whole file unreadable
 for the game.
 
-A YAML syntax error is different: the whole file is skipped, and the report shows the file and line under `ERRORS`.
+A key with `$` that ItemXL does not know is an error too, for example the typo `$sel` for `$sell`. So is one in the
+wrong place, such as `$requires` inside a record. The key is left out, and everything else in the file still works.
+
+When a file has a YAML syntax error, the whole file is skipped, and the report shows the file and line under `ERRORS`.
 The game then runs as if the file were not there, so a broken file cannot break the game. All other files and mods
 are built as usual. See [Report and console](09-report-and-console.md).
 

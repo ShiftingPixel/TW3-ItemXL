@@ -29,14 +29,13 @@ bool is_game(const std::string& dir) {
     return !dir.empty() && fs::is_directory(fs::u8path(dir + "\\content\\content0"), ec);
 }
 
-static std::string reg_text(HKEY root, const char* key, const char* value) {
-    char buf[1024];
-    DWORD size = sizeof buf - 1;
-    if (RegGetValueA(root, key, value, RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY, nullptr, buf, &size) != ERROR_SUCCESS &&
-        RegGetValueA(root, key, value, RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS)
-        return "";
-    buf[sizeof buf - 1] = 0;
-    return buf;
+static std::string reg_text(HKEY root, const std::wstring& key, const wchar_t* value) {
+    for (DWORD view : {(DWORD)RRF_SUBKEY_WOW6432KEY, (DWORD)0}) {
+        wchar_t buf[1024];
+        DWORD size = sizeof buf;
+        if (RegGetValueW(root, key.c_str(), value, RRF_RT_REG_SZ | view, nullptr, buf, &size) == ERROR_SUCCESS) return to_utf8(buf);
+    }
+    return "";
 }
 
 std::string find_game() {
@@ -44,12 +43,12 @@ std::string find_game() {
         if (is_game(u8(p))) return u8(p);
         if (p == p.root_path()) break;
     }
-    for (const char* id : {"1495134320", "1207664663", "1207664643"}) {            // GOG: Game of the Year, base game
-        std::string p = reg_text(HKEY_LOCAL_MACHINE, (std::string("SOFTWARE\\GOG.com\\Games\\") + id).c_str(), "path");
+    for (const wchar_t* id : {L"1495134320", L"1207664663", L"1207664643"}) {     // GOG: Game of the Year, base game
+        std::string p = reg_text(HKEY_LOCAL_MACHINE, std::wstring(L"SOFTWARE\\GOG.com\\Games\\") + id, L"path");
         if (is_game(p)) return p;
     }
-    std::string steam = reg_text(HKEY_LOCAL_MACHINE, "SOFTWARE\\Valve\\Steam", "InstallPath");
-    if (steam.empty()) steam = reg_text(HKEY_CURRENT_USER, "SOFTWARE\\Valve\\Steam", "SteamPath");
+    std::string steam = reg_text(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Valve\\Steam", L"InstallPath");
+    if (steam.empty()) steam = reg_text(HKEY_CURRENT_USER, L"SOFTWARE\\Valve\\Steam", L"SteamPath");
     std::vector<std::string> libs;
     if (!steam.empty()) libs.push_back(steam);
     Bytes vdf;
@@ -83,8 +82,9 @@ std::string game_of_process() {
 // ----- local_paths.json -----
 
 std::string local_path(const std::string& name) {
+    std::error_code ec;
     fs::path dir = exe_path().parent_path();
-    std::vector<fs::path> places = {fs::current_path(), dir, dir.parent_path(), dir.parent_path().parent_path()};
+    std::vector<fs::path> places = {fs::current_path(ec), dir, dir.parent_path(), dir.parent_path().parent_path()};
     for (auto& place : places) {
         Bytes b;
         if (!read_file(u8(place / "local_paths.json"), b)) continue;
@@ -107,7 +107,7 @@ std::string local_path(const std::string& name) {
             paths.push_back(one);
         }
         for (auto& one : paths)
-            if (fs::exists(fs::u8path(one))) return one;
+            if (fs::exists(fs::u8path(one), ec)) return one;
         if (!paths.empty()) return paths.front();
     }
     return "";
@@ -219,7 +219,7 @@ bool move_output(const std::string& stage, const std::string& out_mod, const std
     if (failed.empty()) return true;
     fs::remove(dest / fs::u8path(stamp_name), ec);   // so the next start builds again
     message = "cannot write " + std::to_string(failed.size()) + " file(s) of the output (first: " + u8(failed[0]) +
-              "); is the game or a tool holding them?";
+              "). Is the game or a tool holding them?";
     if (!broken) return true;
     // without its metadata.store the game ignores a bundle
     if (!fs::remove(dest / "content" / "metadata.store", ec) && ec) fs::remove(dest / "content" / "blob0.bundle", ec);

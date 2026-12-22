@@ -4,18 +4,18 @@
 witcher3.exe 5.0.17.31492
 
 [witcherscript]
-calls (global).NameToString: import function NameToString( n : name ) : string
-calls CCommonGame.GetDefinitionsManager: import final function GetDefinitionsManager() : CDefinitionsManagerAccessor
-calls CDefinitionsManagerAccessor.GetItemCategory: import final function GetItemCategory( itemName : name ) : name
-calls CEntity.AddTimer: import final function AddTimer( timerName : name, period : float, optional repeats : bool , optional scatter : bool , optional group : ETickGroup , optional saveable : bool , optional overrideExisting : bool ) : int
-calls CGameplayEntity.GetInventory: import final function GetInventory() : CInventoryComponent
-calls CInventoryComponent.GetAllItems: import final function GetAllItems( out items : array< SItemUniqueId > )
-calls CInventoryComponent.GetItemName: import final function GetItemName( itemId : SItemUniqueId ) : name
-calls CR4Game.GetGuiManager: import final function GetGuiManager() : CR4GuiManager
-calls CR4GuiManager.ShowNotification: public function ShowNotification(messageText : string, optional duration : float, optional queue : bool ) : void
-calls W3HorseManager.GetInventoryComponent: public function GetInventoryComponent() : CInventoryComponent
-calls W3PlayerWitcher.GetHorseManager: public function GetHorseManager() : W3HorseManager
-wraps CR4Player.OnSpawned: event OnSpawned( spawnData : SEntitySpawnData )
+uses (global).NameToString: import function NameToString( n : name ) : string
+uses CCommonGame.GetDefinitionsManager: import final function GetDefinitionsManager() : CDefinitionsManagerAccessor
+uses CDefinitionsManagerAccessor.GetItemCategory: import final function GetItemCategory( itemName : name ) : name
+uses CEntity.AddTimer: import final function AddTimer( timerName : name, period : float, optional repeats : bool , optional scatter : bool , optional group : ETickGroup , optional saveable : bool , optional overrideExisting : bool ) : int
+uses CGameplayEntity.GetInventory: import final function GetInventory() : CInventoryComponent
+uses CInventoryComponent.GetAllItems: import final function GetAllItems( out items : array< SItemUniqueId > )
+uses CInventoryComponent.GetItemName: import final function GetItemName( itemId : SItemUniqueId ) : name
+uses CR4Game.GetGuiManager: import final function GetGuiManager() : CR4GuiManager
+uses CR4GuiManager.ShowNotification: public function ShowNotification(messageText : string, optional duration : float, optional queue : bool ) : void {body 423fe13e68db}
+uses W3HorseManager.GetInventoryComponent: public function GetInventoryComponent() : CInventoryComponent {body 411a0ac8c75a}
+uses W3PlayerWitcher.GetHorseManager: public function GetHorseManager() : W3HorseManager {body a3c851cf8388}
+wraps CR4Player.OnSpawned: event OnSpawned( spawnData : SEntitySpawnData ) {body 74e4796a2968}
 
 [definitions]
 dlc/bob/data/gameplay/abilities/effects_ep2.xml 505e5bd57418efba

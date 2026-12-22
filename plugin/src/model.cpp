@@ -3,7 +3,6 @@
 // A record is an element with a key attribute (name, or name_name for crafting schematics) that does not sit
 // inside another record. It is addressed as (tag, key). A delta is a mapping tag -> name -> spec; the spec
 // format is described in the README.
-#include <tuple>
 #include "itemxl.hpp"
 
 #include <algorithm>
@@ -13,6 +12,7 @@
 #include <cstring>
 #include <regex>
 #include <set>
+#include <tuple>
 
 namespace itemxl {
 
@@ -611,9 +611,7 @@ std::vector<std::string> check_new_items(Index& index) {
         auto* et = el->attr("equip_template");
         if (equipped && (!et || et->empty())) missing.push_back("equip_template");
         if (!missing.empty()) {
-            std::string m;
-            for (size_t k = 0; k < missing.size(); k++) m += (k ? ", " : "") + missing[k];
-            out.push_back("new item '" + key_of(*el).second + "' has no " + m);
+            out.push_back("new item '" + key_of(*el).second + "' has no " + join(missing, ", "));
         }
     });
     return out;
@@ -622,12 +620,17 @@ std::vector<std::string> check_new_items(Index& index) {
 static std::vector<Rec> create(Index& index, const std::string& tag, const std::string& name, const Value& spec,
                                const std::string& mod, Ledger& led) {
     std::vector<Rec> created;
-    bool has_file = spec.has("$file") && !spec.get("$file")->is_null() && !spec.get("$file")->text().empty();
+    auto add = [&](DefFile* f, Node* parent, std::unique_ptr<Node> n) {
+        created.push_back({f, parent, n.get()});
+        parent->children.push_back(std::move(n));
+        f->dirty = true;
+    };
+    const std::string where = mod + ": " + tag + "/" + name;
     if (spec.has("$base")) {
         std::string base_name = spec.get("$base")->text();
         auto base = targets(index.get(tag, base_name));
         if (base.empty()) {
-            led.errors.push_back(mod + ": " + tag + "/" + name + ": $base '" + base_name + "' not found");
+            led.errors.push_back(where + ": $base '" + base_name + "' not found");
             return {};
         }
         for (auto& r : base) {
@@ -635,51 +638,35 @@ static std::vector<Rec> create(Index& index, const std::string& tag, const std::
             n->set_attr(key_of(*r.el).first, name);
             n->remove_attr("on_conflict");                    // a new record replaces nothing
             DefFile* f = itemxl_file(index, plus_variant(r.file->path));
-            Node* parent = container(*f, chain_to(*r.file, r.parent));
-            Node* raw = n.get();
-            parent->children.push_back(std::move(n));
-            f->dirty = true;
-            created.push_back({f, parent, raw});
-        }
-    } else if (!has_file) {
-        std::string err;
-        auto proto = xml_parse(spec.get("$xml")->text(), err);
-        if (!proto) { led.errors.push_back(mod + ": " + tag + "/" + name + ": bad $xml: " + err); return {}; }
-        auto chain = containers_of(tag);
-        if (chain.empty()) {
-            led.errors.push_back(mod + ": " + tag + "/" + name + ": a new <" + tag + "> needs $base or $file");
-            return {};
-        }
-        for (bool plus : {false, true}) {                      // the game and New Game Plus
-            DefFile* f = itemxl_file(index, plus);
-            Node* parent = container(*f, chain);
-            auto n = proto->clone();
-            Node* raw = n.get();
-            parent->children.push_back(std::move(n));
-            f->dirty = true;
-            created.push_back({f, parent, raw});
+            add(f, container(*f, chain_to(*r.file, r.parent)), std::move(n));
         }
     } else {
         std::string err;
         auto proto = xml_parse(spec.get("$xml")->text(), err);
-        if (!proto) { led.errors.push_back(mod + ": " + tag + "/" + name + ": bad $xml: " + err); return {}; }
-        std::string target = spec.has("$file") ? spec.get("$file")->text() : "None";
-        auto it = index.files.find(lower(target));   // keys are lower case
-        if (it == index.files.end()) {
-            led.errors.push_back(mod + ": " + tag + "/" + name + ": $file '" + target + "' is not a known definition file");
-            return {};
-        }
-        DefFile* f = it->second;
-        Node* parent = nullptr;
-        records_of(*f, [&](Node* p, Node* e) { if (!parent && e->tag == tag) parent = p; });
-        if (!parent) {
-            led.errors.push_back(mod + ": " + tag + "/" + name + ": " + f->path + " has no <" + tag + "> records to sit next to");
+        if (!proto) { led.errors.push_back(where + ": bad $xml: " + err); return {}; }
+        const Value* file = spec.get("$file");
+        std::string target = file && !file->is_null() ? file->text() : "";
+        if (target.empty()) {
+            auto chain = containers_of(tag);
+            if (chain.empty()) {
+                led.errors.push_back(where + ": a new <" + tag + "> needs $base or $file");
+                return {};
+            }
+            for (bool plus : {false, true}) {                  // the game and New Game Plus
+                DefFile* f = itemxl_file(index, plus);
+                add(f, container(*f, chain), proto->clone());
+            }
         } else {
-            auto n = proto->clone();
-            Node* raw = n.get();
-            parent->children.push_back(std::move(n));
-            f->dirty = true;
-            created.push_back({f, parent, raw});
+            auto it = index.files.find(lower(target));         // keys are lower case
+            if (it == index.files.end()) {
+                led.errors.push_back(where + ": $file '" + target + "' is not a known definition file");
+                return {};
+            }
+            DefFile* f = it->second;
+            Node* parent = nullptr;
+            records_of(*f, [&](Node* p, Node* e) { if (!parent && e->tag == tag) parent = p; });
+            if (parent) add(f, parent, std::move(proto));
+            else led.errors.push_back(where + ": " + f->path + " has no <" + tag + "> records to sit next to");
         }
     }
     for (auto& c : created) index.get(tag, name).push_back(c);
@@ -779,11 +766,11 @@ static void apply_extends(Index& index, const std::string& tag, const std::strin
             std::string fields;
             for (auto& kv : part.map) fields += (fields.empty() ? "" : ", ") + kv.first;
             led.notes.push_back(mod + ": " + rs + ": " + fields + " also set by " + r.file->path +
-                                " (on_conflict=\"extend\"); ItemXL's value applies there too");
+                                " (on_conflict=\"extend\"), so ItemXL's value applies there too");
         }
         for (auto& l : lists)
             led.warnings.push_back(mod + ": " + rs + ": " + l + " is a list in " + r.file->path +
-                                   " (on_conflict=\"extend\"); the change may not reach the game");
+                                   " (on_conflict=\"extend\"), so the change may not reach the game");
     }
 }
 
@@ -808,7 +795,7 @@ bool glob_match(const std::string& pat, const std::string& s) {
     return pi == p.size();
 }
 
-static std::vector<std::string> texts_of(const Value& v) {
+std::vector<std::string> texts_of(const Value& v) {
     std::vector<std::string> out;
     if (v.is_list()) for (auto& x : v.list) out.push_back(x.text());
     else if (!v.is_null()) out.push_back(v.text());
@@ -1002,17 +989,16 @@ void apply_delta(Index& index, const Value& delta, const std::string& mod, Ledge
 
 // A number when the text reads as one ("5" -> 5, "0.30" -> 0.3), the text otherwise.
 static Value numify(const std::string& s) {
-    double f;
+    static const std::regex number(R"([-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?)");
     std::string t = trim(s);
     std::string lt = lower(t);
     bool special = lt == "inf" || lt == "+inf" || lt == "-inf" || lt == "infinity" || lt == "+infinity" ||
                    lt == "-infinity" || lt == "nan" || lt == "+nan" || lt == "-nan";
-    bool ok = !t.empty() && std::regex_match(t, std::regex("[-+]?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?"));
-    if (!ok && !special) return Value::str(s);
-    f = std::strtod(t.c_str(), nullptr);
+    if (!special && !std::regex_match(t, number)) return Value::str(s);
+    double f = std::strtod(t.c_str(), nullptr);
     if (special) f = lt.find("nan") != std::string::npos ? NAN : (lt[0] == '-' ? -INFINITY : INFINITY);
     Value v;
-    if (std::isfinite(f) && std::floor(f) == f && s.find('.') == std::string::npos) {
+    if (std::fabs(f) < 9e18 && std::floor(f) == f && s.find('.') == std::string::npos) {   // fits a long long
         v.type = Value::Int;
         v.i = (long long)f;
     } else {
@@ -1183,20 +1169,22 @@ static Value diff_record(const Node& v, const Node& m) {
 
 Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::string>* missing_in_mod) {
     using Key = std::pair<std::string, std::string>;
-    std::vector<std::pair<Key, Node*>> vrec, mrec;
-    auto collect = [](const DefFile& f, std::vector<std::pair<Key, Node*>>& out) {
-        records_of(const_cast<DefFile&>(f), [&](Node*, Node* e) {
-            Key k{e->tag, key_of(*e).second};
-            for (auto& p : out) if (p.first == k) { p.second = e; return; }   // dict: the last one wins
-            out.emplace_back(k, e);
-        });
+    struct Records {
+        std::vector<std::pair<Key, Node*>> list;               // in the file's order; of a name twice the last record
+        std::map<Key, size_t> at;
+        explicit Records(const DefFile& f) {
+            records_of(const_cast<DefFile&>(f), [&](Node*, Node* e) {
+                auto [it, fresh] = at.try_emplace({e->tag, key_of(*e).second}, list.size());
+                if (fresh) list.emplace_back(it->first, e);
+                else list[it->second].second = e;
+            });
+        }
+        Node* find(const Key& k) const {
+            auto it = at.find(k);
+            return it == at.end() ? nullptr : list[it->second].second;
+        }
     };
-    collect(vanilla, vrec);
-    collect(mod, mrec);
-    auto find = [](auto& list, const Key& k) -> Node* {
-        for (auto& p : list) if (p.first == k) return p.second;
-        return nullptr;
-    };
+    const Records before(vanilla), after(mod);
     Value out;
     out.type = Value::Dict;
     auto put = [&](const std::string& tag, const std::string& name, Value v) {
@@ -1204,8 +1192,8 @@ Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::st
         if (!t) { Value m; m.type = Value::Dict; out.set(tag, m); t = out.get(tag); }
         t->set(name, std::move(v));
     };
-    for (auto& p : mrec) {
-        Node* vel = find(vrec, p.first);
+    for (auto& p : after.list) {
+        Node* vel = before.find(p.first);
         if (!vel) {
             Value s;
             s.set("$file", Value::str(mod.path));
@@ -1217,8 +1205,8 @@ Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::st
         if (!d.is_null() && !(d.is_map() && d.map.empty())) put(p.first.first, p.first.second, d);
     }
     if (missing_in_mod) {
-        for (auto& p : vrec)
-            if (!find(mrec, p.first)) missing_in_mod->push_back(p.first.first + " '" + p.first.second + "'");
+        for (auto& p : before.list)
+            if (!after.find(p.first)) missing_in_mod->push_back(p.first.first + " '" + p.first.second + "'");
     }
     return out;
 }
@@ -1226,12 +1214,13 @@ Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::st
 Value merge_file_deltas(const std::vector<std::pair<std::string, Value>>& per_file) {
     struct Seen { std::string tag, name; std::vector<std::pair<std::string, Value>> variants; };
     std::vector<Seen> seen;
+    std::map<std::pair<std::string, std::string>, size_t> at;   // (tag, name) -> its place in seen
     for (auto& pf : per_file)
         for (auto& t : pf.second.map)
             for (auto& r : t.second.map) {
-                auto it = std::find_if(seen.begin(), seen.end(), [&](auto& s) { return s.tag == t.first && s.name == r.first; });
-                if (it == seen.end()) { seen.push_back({t.first, r.first, {}}); it = seen.end() - 1; }
-                it->variants.emplace_back(pf.first, r.second);
+                auto [it, fresh] = at.try_emplace({t.first, r.first}, seen.size());
+                if (fresh) seen.push_back({t.first, r.first, {}});
+                seen[it->second].variants.emplace_back(pf.first, r.second);
             }
     Value out;
     out.type = Value::Dict;
@@ -1340,6 +1329,17 @@ static Value subst(const Value& v, const Map& env) {
     }
 }
 
+std::string dollar_key_problem(const std::string& key, bool in_record) {
+    static const std::set<std::string> TOP = {"$requires", "$after", "$if"};
+    static const std::set<std::string> RECORD = {"$if", "$where", "$base", "$xml", "$file", "$instances", "$text",
+                                                 "$sell", "$loot", "$recipe", "$alchemy", "$appearance"};
+    if ((in_record ? RECORD : TOP).count(key)) return "";
+    if ((in_record ? TOP : RECORD).count(key))
+        return "'" + key + "' works only " + (in_record ? "at the top of a file, not in a record"
+                                                        : "in a record, not at the top of a file");
+    return "unknown key '" + key + "'";
+}
+
 Value expand(const Value& delta) {
     Value out;
     out.type = Value::Dict;
@@ -1421,11 +1421,6 @@ static std::unique_ptr<Node> elem(const std::string& tag, const std::vector<std:
     return n;
 }
 
-static const char* TEXT_LANGS[] = {"ar", "br", "cn", "cz", "de", "en", "es", "esmx", "fr", "hu", "it", "jp", "kr",
-                                   "pl", "ru", "tr", "ua", "zh"};
-
-static std::string slug(const std::string& s);
-
 Value shortcuts(Value& delta, const std::function<std::string(const std::string&)>& prefix,
                 std::vector<std::pair<std::string, std::string>>* diagrams,
                 const std::function<bool(const std::string&, AlchemyLike&)>& alchemy_like,
@@ -1462,7 +1457,7 @@ Value shortcuts(Value& delta, const std::function<std::string(const std::string&
                 if (errors)
                     errors->push_back("item/" + name + ": $alchemy: no game recipe to follow" +
                                       (like_key.empty() ? std::string() : " for '" + like_key + "'") +
-                                      "; use $base with an item the game brews, or like: <a game recipe>");
+                                      ". Use $base with an item the game brews, or like: <a game recipe>");
             } else {
                 std::string rname = name + " recipe";
                 std::string key = "itemxl_item_name_" + slug(rname);
@@ -1545,7 +1540,7 @@ Value shortcuts(Value& delta, const std::function<std::string(const std::string&
     return extra;
 }
 
-static std::string slug(const std::string& s) {
+std::string slug(const std::string& s) {
     std::string out;
     bool us = false;
     for (unsigned char c : lower(s)) {
@@ -1557,6 +1552,17 @@ static std::string slug(const std::string& s) {
     return out;
 }
 
+std::string text_attribute(const std::string& field) {
+    return field == "name" || field == "description" ? "localisation_key_" + field : field;
+}
+
+// the text of a key as the build has it so far (ItemXL's own texts first, then the game's)
+static bool find_text(const Texts& texts, const GameText& game_text, const std::string& lang, const std::string& key,
+                      std::string& out) {
+    if (auto l = texts.find(lang); l != texts.end())
+        if (auto t = l->second.find(key); t != l->second.end()) { out = t->second; return true; }
+    return game_text(lang, key, out);
+}
 
 static bool is_known_lang(const std::string& l) {
     for (const char* x : TEXT_LANGS) if (l == x) return true;
@@ -1591,10 +1597,8 @@ void take_texts(Value& delta, Texts& sink, std::vector<TextAppend>* appends, con
                     }
                     continue;
                 }
-                std::string attr = f.first == "name" ? "localisation_key_name"
-                                 : f.first == "description" ? "localisation_key_description" : f.first;
                 std::string key = "itemxl_" + tkv.first + "_" + f.first + "_" + base;
-                spec.set(attr, Value::str(key));
+                spec.set(text_attribute(f.first), Value::str(key));
                 if (uses) uses->push_back({tkv.first, name, f.first, key});
                 if (f.second.type == Value::Str) sink["en"][key] = f.second.s;
                 else if (!f.second.is_map() && !f.second.is_null()) sink["en"][key] = f.second.text();   // a number
@@ -1609,7 +1613,7 @@ void take_texts(Value& delta, Texts& sink, std::vector<TextAppend>* appends, con
 }
 
 void append_texts(Index& index, const std::vector<TextAppend>& appends, Texts& texts,
-                  const std::function<bool(const std::string&, const std::string&, std::string&)>& game_text,
+                  const GameText& game_text,
                   Ledger& led) {
     using Key = std::tuple<std::string, std::string, std::string>;
     std::vector<Key> order;
@@ -1638,8 +1642,7 @@ void append_texts(Index& index, const std::vector<TextAppend>& appends, Texts& t
                                  " cannot be appended to)");
             continue;
         }
-        std::string attr = field == "name" ? "localisation_key_name"
-                         : field == "description" ? "localisation_key_description" : field;
+        std::string attr = text_attribute(field);
         const std::string* oldp = hits[0].el->attr(attr);
         std::string old = oldp ? *oldp : "";
         std::string key = "itemxl_" + tag + "_" + field + "_more_" + slug(name);
@@ -1699,7 +1702,7 @@ void append_texts(Index& index, const std::vector<TextAppend>& appends, Texts& t
 }
 
 void diagram_names(Index& index, const std::vector<std::pair<std::string, std::string>>& diagrams, Texts& texts,
-                   const std::function<bool(const std::string&, const std::string&, std::string&)>& game_text,
+                   const GameText& game_text,
                    const std::function<std::string(const std::string&)>& prefix) {
     for (auto& d : diagrams) {
         auto it = index.rec.find({"item", d.first});
@@ -1710,19 +1713,11 @@ void diagram_names(Index& index, const std::vector<std::pair<std::string, std::s
         const std::string* ik = items[0].el->attr("localisation_key_name");
         const std::string* dk = diags[0].el->attr("localisation_key_name");
         if (!ik || ik->empty() || !dk || dk->rfind("itemxl_", 0) != 0) continue;
-        auto text_of = [&](const std::string& l, std::string& out) {
-            auto lt = texts.find(l);
-            if (lt != texts.end()) {
-                auto kt = lt->second.find(*ik);
-                if (kt != lt->second.end()) { out = kt->second; return true; }
-            }
-            return game_text(l, *ik, out);
-        };
         std::string en;
-        text_of("en", en);
+        find_text(texts, game_text, "en", *ik, en);
         for (const char* l : TEXT_LANGS) {
             std::string t;
-            if (!text_of(l, t)) t = en;
+            if (!find_text(texts, game_text, l, *ik, t)) t = en;
             if (t.empty()) continue;
             std::string pat = prefix ? prefix(l) : std::string();
             texts[l][*dk] = (pat.empty() ? std::string("Diagram: ") : pat) + t;
@@ -1741,7 +1736,7 @@ static std::string page_word(const std::string& page) {
 }
 
 void alchemy_names(Index& index, const std::vector<AlchemyMade>& made, Texts& texts,
-                   const std::function<bool(const std::string&, const std::string&, std::string&)>& game_text,
+                   const GameText& game_text,
                    const std::vector<std::pair<std::string, std::string>>& pages) {
     auto key_of_item = [&](const std::string& name) -> std::string {
         auto it = index.rec.find({"item", name});
@@ -1749,15 +1744,6 @@ void alchemy_names(Index& index, const std::vector<AlchemyMade>& made, Texts& te
         auto hits = targets(it->second);
         const std::string* k = hits.empty() ? nullptr : hits[0].el->attr("localisation_key_name");
         return k ? *k : "";
-    };
-    auto text_of = [&](const std::string& l, const std::string& key, std::string& out) {
-        if (key.empty()) return false;
-        auto lt = texts.find(l);
-        if (lt != texts.end()) {
-            auto kt = lt->second.find(key);
-            if (kt != lt->second.end()) { out = kt->second; return true; }
-        }
-        return game_text(l, key, out);
     };
     // the most common word per (language, kind); a tie goes to the word that sorts first
     std::map<std::pair<std::string, std::string>, std::string> words;
@@ -1781,10 +1767,10 @@ void alchemy_names(Index& index, const std::vector<AlchemyMade>& made, Texts& te
         std::string ik = key_of_item(m.item), dk = key_of_item(m.recipe);
         if (ik.empty() || dk.rfind("itemxl_", 0) != 0) continue;
         std::string en_name;
-        text_of("en", ik, en_name);
+        find_text(texts, game_text, "en", ik, en_name);
         for (const char* l : TEXT_LANGS) {
             std::string name;
-            if (!text_of(l, ik, name)) name = en_name;
+            if (!find_text(texts, game_text, l, ik, name)) name = en_name;
             if (name.empty()) continue;
             texts[l][dk] = word_for(l, m.type) + name;
         }
@@ -1815,10 +1801,6 @@ Value split_new(Index& index, Value& delta) {
     }
     return made;
 }
-
-}  // namespace itemxl
-
-namespace itemxl {
 
 // ----- validation -----
 // Like TweakXL's log: what a YAML delta names must exist. What exists is taken from the game's own files (and the

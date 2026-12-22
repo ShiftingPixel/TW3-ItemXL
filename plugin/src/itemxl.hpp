@@ -41,6 +41,8 @@ std::string trim(const std::string& s);
 bool starts_with(const std::string& s, const std::string& p);
 bool ends_with(const std::string& s, const std::string& p);
 std::vector<std::string> split(const std::string& s, char sep);
+std::string to_utf8(const std::wstring& w);
+std::wstring to_wide(const std::string& s);   // from UTF-8
 uint64_t fnv1a64(const std::string& s);
 uint32_t crc32(const uint8_t* data, size_t n, uint32_t crc = 0);
 std::string fmt_double(double v);  // Python: f"{v:.6f}".rstrip("0").rstrip(".")
@@ -131,7 +133,8 @@ struct Value {
 // Every document of a YAML file. On a syntax error: empty list and `error` set.
 std::vector<Value> yaml_load_all(const std::string& text, std::string& error);
 Value yaml_resolve_scalar(const std::string& plain);   // plain scalar -> null/bool/int/float/str (YAML 1.1)
-std::string to_json(const Value& v);                     // for the tests
+std::string to_json(const Value& v);
+std::vector<std::string> texts_of(const Value& v);        // a list's entries, one value as a list of one, null as none
 bool yaml_tag_known(const std::string& name);   // the project's tags, without "!" (defined outside yaml.cpp)
 
 // ----- model -----
@@ -190,6 +193,9 @@ Value merge_file_deltas(const std::vector<std::pair<std::string, Value>>& per_fi
 
 // TweakXL syntax: $instances, tagged values -> ItemXL operations.
 Value expand(const Value& delta);
+// What is wrong with a key starting with "$" at the top of a document or in a record (after expand), "" when ItemXL
+// knows it there: "unknown key '$bogus'".
+std::string dollar_key_problem(const std::string& key, bool in_record);
 // $sell / $loot / $recipe: taken out of the item records; returns the records they stand for (applied right after).
 // prefix(lang): the game's word for a diagram in that language ("Schema: "), "" when unknown.
 // $alchemy: the game's recipe a new one follows (its recipe and recipe item, what it brews, its cookedItemType)
@@ -247,23 +253,29 @@ struct TextAppend {
     std::vector<std::pair<std::string, std::string>> lines;   // lang -> text
 };
 using Texts = std::map<std::string, std::map<std::string, std::string>>;
+// game_text(lang, key, out): the game's own text
+using GameText = std::function<bool(const std::string&, const std::string&, std::string&)>;
+// the game's languages, as its .w3strings files are named
+inline constexpr const char* TEXT_LANGS[] = {"ar", "br", "cn", "cz", "de", "en", "es", "esmx", "fr",
+                                             "hu", "it", "jp", "kr", "pl", "ru", "tr", "ua", "zh"};
+std::string text_attribute(const std::string& field);   // name, description -> the record's localisation key attribute
 // a $text field: the record, the field (name / description) and the key ItemXL gave it
 struct TextUse { std::string tag, name, field, key; };
 void take_texts(Value& delta, Texts& sink, std::vector<TextAppend>* appends = nullptr, const std::string& mod = "",
                 std::vector<TextUse>* uses = nullptr);
-// game_text(lang, key, out): the game's own text. The record gets a key of its own with the old text plus the lines.
 // after all mods: each $alchemy recipe item's name in every language: the word the game's recipe items of that kind
 // (cookedItemType) start with most often in that language ("Manuscript page: ", "Torn-out page: ", "Formula: ") and
 // the new item's final name. pages: (localisation key, cookedItemType) of the game's recipe items
 void alchemy_names(Index& index, const std::vector<AlchemyMade>& made, Texts& texts,
-                   const std::function<bool(const std::string&, const std::string&, std::string&)>& game_text,
+                   const GameText& game_text,
                    const std::vector<std::pair<std::string, std::string>>& pages);
 // after all mods: each diagram's name in every language, the game's word for a diagram plus the item's final name
 void diagram_names(Index& index, const std::vector<std::pair<std::string, std::string>>& diagrams, Texts& texts,
-                   const std::function<bool(const std::string&, const std::string&, std::string&)>& game_text,
+                   const GameText& game_text,
                    const std::function<std::string(const std::string&)>& prefix);
+// after all mods: the record gets a key of its own with the old text plus the lines
 void append_texts(Index& index, const std::vector<TextAppend>& appends, Texts& texts,
-                  const std::function<bool(const std::string&, const std::string&, std::string&)>& game_text,
+                  const GameText& game_text,
                   Ledger& led);
 // The records a delta makes ($base / $xml of a record that does not exist yet), taken out of it: the build makes
 // all new records of all mods first, then applies the changes, so only equal values depend on the load order.
@@ -324,6 +336,7 @@ struct AppearanceOut {
 };
 // find_template(name, bytes, path): a template (.w2ent) by its file name without extension
 using TemplateFinder = std::function<bool(const std::string&, Bytes&, std::string&)>;
+std::string slug(const std::string& s);                   // "My Armor +1" -> my_armor_1
 std::string appearance_name(const std::string& item);     // the copy's template name: itemxl_<item>
 void take_appearances(Value& delta, std::vector<AppearanceReq>& out, const std::string& mod);
 void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, const std::vector<ModFile>& files,
@@ -387,6 +400,8 @@ bool order_undetermined(const std::vector<std::string>& shippers, const ModSetti
 std::vector<std::string> mod_order(const std::string& mods_dir, const ModSettings& ms);
 // size and time of the DLL or EXE this code runs in: a new build changes the stamp
 std::string own_binary_stamp();
+// Moves each mod of order behind the mods it names in after (lower case); false when the lists contradict each other.
+bool order_after(std::vector<std::string>& order, const std::map<std::string, std::set<std::string>>& after);
 std::string now_text();
 
 // ----- build -----
@@ -404,6 +419,7 @@ struct BuildOptions {
     bool force = false;          // build even when nothing changed
     bool live = false;           // while the game runs: the output stays in memory (BuildResult::files), nothing is
                                  // written but the report, and the stamp stays old so the next start builds again
+    bool dry_run = false;        // itemxl-cli check: the whole build, but nothing is written
     std::function<void(const std::string&)> log;
 };
 
@@ -416,6 +432,8 @@ struct BuildResult {
     std::map<std::string, Bytes> game_files;   // live builds: the game's own version of each written definitions file
     std::vector<std::string> yaml_files;  // every YAML file of the mods and of <game>\bin\itemxl the build looked at
     int texts_written = 0;       // live builds: text files (tw3se\strings\<lang>.txt) whose content changed
+    std::vector<std::string> error_list;    // the report's ERRORS, each starting with the mod (or mods) it is about
+    std::vector<Conflict> conflict_list;    // the report's CONFLICTS
 };
 
 // ----- live -----
@@ -442,5 +460,7 @@ BuildResult build(const BuildOptions& opt);
 std::string serialize_def(const DefFile& f);
 // The WitcherScript part (script.cpp): notifications after loading a save (missing items, build problems).
 std::string itemxl_script(const std::string& build_id, const std::vector<std::string>& errors);   // the text of itemxl.ws
+// The mods an error of the report names (script.cpp): "modA" or "modA, modB" before its first ": ".
+std::vector<std::string> error_mods(const std::string& error);
 
 }  // namespace itemxl

@@ -3,6 +3,7 @@
 Builds twice with itemxl-cli into one output folder: first with the example blade, then without it. The second
 report has to warn that the blade is gone; the script has to carry the build problems (here: none, then none)."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,6 +58,13 @@ def run():
     ws2 = open(ws_path, encoding="utf-8").read()
     if "ItemXL: Changes from modBroken could not be applied. See itemxl_report.txt" not in ws2:
         problems.append("itemxl.ws does not name the mod whose changes failed")
+    # more than three mods with errors: three names and the number of the others
+    for n in ("modBroken2", "modBroken3", "modBroken4", "modBroken5"):
+        shutil.copytree(os.path.join(mods, "modBroken"), os.path.join(mods, n))
+    build(mods, out)
+    m = re.search(r"Changes from (.*?) could not be applied", open(ws_path, encoding="utf-8").read())
+    if not m or not re.fullmatch(r"modBroken\d?, modBroken\d?, modBroken\d? and 2 more", m.group(1)):
+        problems.append(f"the notice about five mods with errors: {m and m.group(1)}")
     for word in ("Fehler", "Spielstand", "GetCurrentLocale"):   # English only
         if word in ws2:
             problems.append(f"itemxl.ws still has a translation ({word})")

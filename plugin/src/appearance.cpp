@@ -29,21 +29,11 @@
 //   - .buffer files go to buffers0.bundle (pack.cpp), else the model stays invisible
 #include "itemxl.hpp"
 
+#include <algorithm>
+
 namespace itemxl {
 
 namespace {
-
-std::string slug(const std::string& s) {
-    std::string out;
-    bool us = false;
-    for (unsigned char c : lower(s)) {
-        if (std::isalnum(c) && c < 0x80) { out += (char)c; us = false; }
-        else if (!us) { out += '_'; us = true; }
-    }
-    while (!out.empty() && out.front() == '_') out.erase(out.begin());
-    while (!out.empty() && out.back() == '_') out.pop_back();
-    return out;
-}
 
 std::string base_name(const std::string& path) {
     std::string f = path.substr(path.find_last_of('\\') + 1);
@@ -108,16 +98,16 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
             // what costs graphics memory for nothing (warnings, the texture is made all the same)
             const std::string who = mf.mod + ": " + mf.path + ": ";
             if (info.format == 253)
-                warn.push_back(who + "uncompressed RGBA (8 times the memory of DXT1); save it as DXT1, DXT5 or BC7");
+                warn.push_back(who + "uncompressed RGBA (8 times the memory of DXT1). Save it as DXT1, DXT5 or BC7");
             if (info.mips.size() == 1 && (info.width > 32 || info.height > 32))
-                warn.push_back(who + "no mipmaps: it flickers at a distance and cannot be streamed; save it with mipmaps");
+                warn.push_back(who + "no mipmaps: it flickers at a distance and cannot be streamed. Save it with mipmaps");
             if (info.format == 8 && info.compression == "TCM_DXTAlpha") {   // (not normal maps: their alpha is gloss)
                 bool alpha = false;                                          // DXT5 block: alpha0, alpha1, 6 index bytes
                 for (size_t i = 0; i + 16 <= info.sizes[0] && !alpha; i += 16)
                     alpha = !(pixels[i] == 255 && (pixels[i + 1] == 255 ||
                               std::all_of(pixels.begin() + i + 2, pixels.begin() + i + 8, [](uint8_t b) { return b == 0; })));
                 if (!alpha)
-                    warn.push_back(who + "DXT5 without any transparency; DXT1 is half the size");
+                    warn.push_back(who + "DXT5 without any transparency. DXT1 is half the size");
             }
             uint32_t key = texture_key(xbm);
             auto pieces = texture_pieces(info, pixels);
@@ -129,7 +119,7 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
     }
 
     // ----- copies of templates, by source name and the replacements they got -----
-    std::map<std::string, std::string> copied;   // "<new name>" -> done
+    std::set<std::string> copied;                 // names of the copies made for variants
     std::set<std::string> no_dye;                 // items whose copied template has no dye appearances
     auto copy_template = [&](const std::string& mod, const std::string& item, const std::string& src_name,
                              const std::string& new_name, const std::map<std::string, std::string>& replace,
@@ -207,10 +197,10 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
                 led.errors.push_back(r.mod + ": " + iv->text() + ": " + (err.empty() ? "cannot read" : err));
             else {
                 // as mods that bring icons do: icon_path "x/y.png" -> gameplay\gui_new\x\y.png
-                // ("icons/..." under a DLC path or under gameplay\gui_new\icons did not show, game test 10.11.)
+                // ("icons/..." under a DLC path or under gameplay\gui_new\icons are not shown)
                 std::string png = "itemxl/" + slug(r.item) + ".png";
                 std::string name = "gameplay\\gui_new\\itemxl\\" + slug(r.item) + ".png";
-                // the inventory scales an icon to the item's cells (game test 12.11.: 32x64 and 128x256 both fill
+                // the inventory scales an icon to the item's cells (32x64 and 128x256 both fill
                 // them), so only the shape matters: twice as high as wide for an item two cells high (grid_size 2,
                 // weapons and armor), square for the others
                 const std::string* gs = hits[0].el->attr("grid_size");
@@ -256,7 +246,7 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
                     const Value* gv = r.spec.is_map() ? r.spec.get("gloves") : nullptr;
                     std::string src = gv && cat && *cat == "gloves" ? gv->text() : fromv && !fromv->is_null() ? from : *ve;
                     if (!copied.count(vname) && copy_template(r.mod, r.item, src, vname, replace, colors_off))
-                        copied[vname] = src;
+                        copied.insert(vname);
                     if (copied.count(vname)) v->set_attr("equip_template", vname);
                 }
             h.file->dirty = true;
@@ -286,9 +276,7 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
     }
 }
 
-namespace {
-void put32(Bytes& b, uint32_t v) { for (int k = 0; k < 4; k++) b.push_back((uint8_t)(v >> (8 * k))); }
-}  // namespace
+static void put32(Bytes& b, uint32_t v) { for (int k = 0; k < 4; k++) b.push_back((uint8_t)(v >> (8 * k))); }
 
 // A copy of a resource with its import paths changed (lower-case old path -> new path), in its flatCompiledData too.
 // changed: how many imports were changed (in the file and its embedded copy).

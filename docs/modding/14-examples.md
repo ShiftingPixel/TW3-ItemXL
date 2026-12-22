@@ -1,13 +1,13 @@
 # Examples
 
 Complete mods in the [`examples`](../../examples) folder. Copy one into `<game>\Mods\` to try it. Each one is small
-and commented line by line; read the YAML next to this list. Most of them sell their items, so you can buy them in
+and commented line by line. Read the YAML next to this list. Most of them sell their items, so you can buy them in
 the game and test them.
 
 | Mod | Shows | Where to find it in the game |
 |---|---|---|
 | [`modItemXLExampleBlade`](../../examples/modItemXLExampleBlade/itemxl/example_blade.yaml) | a new sword from one YAML file: `$base` for item and ability, `!scale`, `!remove`/`!append` in a list, `$text` in two languages, `$sell`, `$recipe` | the sword and its diagram at Hattori, the master smith in Novigrad |
-| [`modItemXLExampleArmor`](../../examples/modItemXLExampleArmor/itemxl/example_armor.yaml) | a new armor set: YAML anchors to reuse merchants and recipes, `!offset`, grandmaster crafting | the armor, the gauntlets, and their diagrams at the top-notch swords guy on Hierarch Square in Novigrad |
+| [`modItemXLExampleArmor`](../../examples/modItemXLExampleArmor/itemxl/example_armor.yaml) | a new armor set: YAML anchors to reuse merchants and recipes, `!offset`, grandmaster crafting | the armor, the gauntlets and their diagrams at the top-notch swords guy on Hierarch Square in Novigrad |
 | [`modItemXLExampleAmmo`](../../examples/modItemXLExampleAmmo/itemxl) | two files, one topic each. [`bolts.yaml`](../../examples/modItemXLExampleAmmo/itemxl/bolts.yaml): `$instances` (two bolts from one entry), a recipe that makes 10 bolts, `rarity`, merchant stacks with `quantity_min`/`quantity_max`. [`trinket.yaml`](../../examples/modItemXLExampleAmmo/itemxl/trinket.yaml): a record written as `$xml`, `$loot` with `chance` | bolts and diagrams at the blacksmiths of Toussaint (Blood and Wine); the charm from drowners |
 | [`modItemXLExampleBalance`](../../examples/modItemXLExampleBalance/itemxl/balance.yaml) | changing what the game has: plain values, `!append` on tags, `$where` rules, a counted list, `!scale`/`!offset`/`null` on stats, a change to one copy of a record (only New Game Plus), the size of a loot list itself, several documents with `$if` (also `not` and `any`) | the Witcher's steel sword (`Long Steel Sword`) and candles; crossbow prices at any merchant; drowners drop up to three things |
 | [`modItemXLExampleAlchemy`](../../examples/modItemXLExampleAlchemy/itemxl/draught.yaml) | a potion in two levels and a bomb with their recipes: `$alchemy` with `group`, `level`, `rarity`, a new item as an ingredient, more uses through the `ammo` stat | the first recipe at the herbalist of White Orchard, the second at the herbalist of Kaer Trolde on Skellige, the bomb's at the alchemists of Toussaint (Blood and Wine) |

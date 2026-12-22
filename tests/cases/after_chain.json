@@ -1,0 +1,16 @@
+{
+  "about": "$after: four mods in a chain, each after another one, in the opposite order of their names",
+  "mods": {
+    "modOne": {"own": "Mods/modOne"},
+    "modTwo": {"own": "Mods/modTwo"},
+    "modThree": {"own": "Mods/modThree"},
+    "modFour": {"own": "Mods/modFour"}
+  },
+  "expect": {
+    "warnings": 0,
+    "errors": 0,
+    "contains": [
+      ["gameplay/items/def_item_bolts.xml", "price=\"402\""]
+    ]
+  }
+}

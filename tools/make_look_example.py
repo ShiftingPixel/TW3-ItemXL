@@ -32,7 +32,6 @@ WOLF_MESHES = "dlc\\bob\\data\\characters\\models\\geralt\\armor\\armor__wolf\\t
 OWN = "mymod\\own\\own_armor.w2ent"
 OWN_MESHES = "mymod\\own\\own_armor_meshes.w2ent"
 ICON = "dlc\\bob\\data\\gameplay\\gui_new\\icons\\inventory\\armors\\wolf_armor_lvl5_64x128.png"
-ICON_CACHE = ""
 
 YAML = r"""# ItemXL example: an armor that looks like files of its own ($appearance, like ArchiveXL).
 # The model and texture are in itemxl\files\ under their depot paths: a .w2mesh with its .1.buffer (made with
@@ -126,9 +125,9 @@ def dds_dxt5(w: int, h: int, pixels: bytes) -> bytes:
     return bytes(d)
 
 
-def texture_pixels(path: str, cache_file: str = ""):
+def texture_pixels(path: str):
     """A texture of the game as (width, height, mips, format, key, pixels of all mips)."""
-    cache = texcache.Cache.open(cache_file or os.path.join(paths.GAME, "content", "content0", "texture.cache"))
+    cache = texcache.Cache.open(os.path.join(paths.GAME, "content", "content0", "texture.cache"))
     e = cache.find(path)
     pix = b"".join(zlib.decompress(z) for _ps, _s, _l, z in cache.pieces(e))
     return e[6], e[7], e[8], e[13], e[0], pix
@@ -159,7 +158,7 @@ def make(mod_dir: str) -> str:
     os.remove(tmp)
     # the icon: the game's Wolf armor icon, red and blue swapped
     os.makedirs(os.path.join(files, "mymod", "icons"), exist_ok=True)
-    w, h, mips, fmt, _key, pix = texture_pixels(ICON, ICON_CACHE)
+    w, h, mips, fmt, _key, pix = texture_pixels(ICON)
     assert fmt == 8 and mips == 1, (fmt, mips)
     with open(os.path.join(files, "mymod", "icons", "own_armor.dds"), "wb") as f:
         f.write(dds_dxt5(w, h, swap_red_blue_dxt5(pix)))

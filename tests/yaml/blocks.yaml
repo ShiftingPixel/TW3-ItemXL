@@ -1,0 +1,50 @@
+# block scalars: the text keeps its own blank lines and "#"
+literal: |
+  first
+
+  # not a comment
+  a: b  # nor this
+    deeper
+  last
+strip: |-
+  one
+  two
+
+keep: |+
+  one
+
+folded: >
+  one
+  two
+
+  three
+
+    more
+    indented
+
+  four
+folded_strip: >-
+  one
+  two
+digit: |2
+    two spaces stay
+  none
+leading: |
+
+  after a blank line
+list:
+  - |
+    in a list
+
+    second
+  - >
+    folded in
+    a list
+  - plain
+after: 1
+---
+flow: {a: [1, 2,
+  3], b: "x
+  y"}
+last: |
+  the end

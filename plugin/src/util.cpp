@@ -1,11 +1,13 @@
 // Small helpers: strings, hashes, files.
+#include <windows.h>
+
 #include "itemxl.hpp"
 
+#include <atomic>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
-#include <atomic>
 #include <fstream>
 #include <thread>
 
@@ -64,6 +66,20 @@ std::vector<std::string> split(const std::string& s, char sep) {
     return out;
 }
 
+std::string to_utf8(const std::wstring& w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+    std::string s((size_t)n, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), s.data(), n, nullptr, nullptr);
+    return s;
+}
+
+std::wstring to_wide(const std::string& s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
+    std::wstring w((size_t)n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n);
+    return w;
+}
+
 uint64_t fnv1a64(const std::string& s) {
     uint64_t h = 0xCBF29CE484222325ull;
     for (unsigned char c : s) h = (h ^ c) * 0x100000001B3ull;
@@ -116,6 +132,7 @@ bool read_file(const std::string& path, Bytes& out) {
     if (!f) return false;
     f.seekg(0, std::ios::end);
     auto n = f.tellg();
+    if (n < 0) return false;
     f.seekg(0);
     out.resize((size_t)n);
     if (n > 0) f.read((char*)out.data(), n);
@@ -157,6 +174,5 @@ void parallel_for(size_t n, const std::function<void(size_t)>& fn, unsigned thre
     work();
     for (auto& t : pool) t.join();
 }
-
 
 }  // namespace itemxl

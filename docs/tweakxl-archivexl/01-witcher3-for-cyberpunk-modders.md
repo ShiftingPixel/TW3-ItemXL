@@ -1,8 +1,8 @@
 # Witcher 3 for Cyberpunk modders
 
-The Witcher 3 runs on REDengine 3, the predecessor of Cyberpunk 2077's REDengine 4. Many ideas are the same; files,
-folders, and tools differ. This page covers what you need to make sense of ItemXL. The two pages after it compare
-ItemXL with [TweakXL](02-from-tweakxl.md) and [ArchiveXL](03-from-archivexl.md).
+The Witcher 3 runs on REDengine 3, the predecessor of Cyberpunk 2077's REDengine 4. Many ideas are the same, but files,
+folders and tools differ. This page covers what you need to make sense of ItemXL. The two pages after it compare ItemXL
+with [TweakXL](02-from-tweakxl.md) and [ArchiveXL](03-from-archivexl.md).
 
 ## Folders
 
@@ -18,7 +18,7 @@ ItemXL with [TweakXL](02-from-tweakxl.md) and [ArchiveXL](03-from-archivexl.md).
 
 When two mods bring the same file, the game decides by their order:
 
-- If `Documents\The Witcher 3\mods.settings` exists, it lists mods with `Enabled` and `Priority`; the lowest
+- If `Documents\The Witcher 3\mods.settings` exists, it lists mods with `Enabled` and `Priority`. The lowest
   `Priority` wins. Mods not listed there come after the listed ones, sorted by name.
 - Without `mods.settings`, the mods are sorted by folder name.
 
@@ -26,7 +26,7 @@ ItemXL uses the same order for its merge ([Load order and compatibility](../modd
 
 ## Data
 
-Items, abilities, crafting, merchants, and loot are records in XML **definition files**, not in a database. A DLC adds
+Items, abilities, crafting, merchants and loot are records in XML **definition files**, not in a database. A DLC adds
 its own files through a `.reddlc` definition that mounts them.
 
 Since the Remastered patch (5.0), a record in a DLC can carry `on_conflict`, which the game uses when the record
@@ -50,7 +50,7 @@ This is the game's own way to change single records, comparable to REDmod tweaks
 | CET (Lua) | TW3SE's Lua console and Lua mods |
 
 In Witcher 3 many mods still replace whole vanilla script files. Two such mods collide, and players merge the files
-with a script merging tool. Annotations avoid that; see [Scripts](../modding/12-scripts.md).
+with a script merging tool. Annotations avoid that. See [Scripts](../modding/12-scripts.md).
 
 ## Tools
 

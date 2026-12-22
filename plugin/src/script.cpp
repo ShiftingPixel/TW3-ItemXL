@@ -10,9 +10,9 @@
 // The notices are in English only.
 // The list of items is kept in the save itself (saved var) and refreshed every 30 seconds.
 #include "itemxl.hpp"
+#include "version.hpp"
 
 #include <algorithm>
-#include "version.hpp"
 
 namespace itemxl {
 
@@ -26,16 +26,17 @@ static std::string ws_string(const std::string& s) {
     return o + "\"";
 }
 
-// The mods an error names: the text before its first ": " (a mod folder, or bin\itemxl\... for a global file).
-// An error about a file of ItemXL's own output names no mod.
-static std::vector<std::string> error_mods(const std::vector<std::string>& errors) {
+// The mods an error names: the text before its first ": " (a mod folder, or bin\itemxl\... for a global file; several
+// with ", " between them). An error about a file of ItemXL's own output names no mod.
+std::vector<std::string> error_mods(const std::string& error) {
     std::vector<std::string> mods;
-    for (auto& e : errors) {
-        size_t c = e.find(": ");
-        if (c == std::string::npos) continue;
-        std::string m = e.substr(0, c);
-        if (m.find('\\') != std::string::npos && !starts_with(lower(m), "bin\\itemxl")) continue;
-        if (std::find(mods.begin(), mods.end(), m) == mods.end()) mods.push_back(m);
+    size_t c = error.find(": ");
+    if (c == std::string::npos) return mods;
+    for (size_t at = 0; at <= c;) {
+        size_t end = std::min(error.find(", ", at), c);
+        std::string m = error.substr(at, end - at);
+        if (m.find('\\') == std::string::npos || starts_with(lower(m), "bin\\itemxl")) mods.push_back(m);
+        at = end + 2;
     }
     return mods;
 }
@@ -43,8 +44,13 @@ static std::vector<std::string> error_mods(const std::vector<std::string>& error
 std::string itemxl_script(const std::string& build_id, const std::vector<std::string>& errors) {
     std::string problems;
     if (!errors.empty()) {
-        std::string list;
-        for (auto& m : error_mods(errors)) list += (list.empty() ? "" : ", ") + m;
+        std::vector<std::string> mods;
+        for (auto& e : errors)
+            for (auto& m : error_mods(e))
+                if (std::find(mods.begin(), mods.end(), m) == mods.end()) mods.push_back(m);
+        std::string list;                                  // a notification has little room: three names at most
+        for (size_t i = 0; i < mods.size() && i < 3; i++) list += (i ? ", " : "") + mods[i];
+        if (mods.size() > 3) list += " and " + std::to_string(mods.size() - 3) + " more";
         problems = list.empty() ? "ItemXL: Some changes could not be applied. See itemxl_report.txt"
                                 : "ItemXL: Changes from " + list + " could not be applied. See itemxl_report.txt";
     }

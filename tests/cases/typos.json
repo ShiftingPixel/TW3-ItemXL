@@ -22,9 +22,18 @@
       "modTypos: schematic 'ItemXL Typo Blade schematic': ingredient 'Steel ingott' does not exist",
       "new item 'ItemXL Typo Shown Scabbard' has no icon_path, localisation_key_name"
     ],
-    "errors": 1,
+    "errors": 4,
     "errors_contain_cpp": [
-      "'sell price' is not a valid attribute or element name"
+      "'sell price' is not a valid attribute or element name",
+      "modTypos: itemxl/typos.yaml: unknown key '$incompatible'",
+      "modTypos: itemxl/typos.yaml: item 'ItemXL Typo Blade': unknown key '$bogus'",
+      "modTypos: itemxl/typos.yaml: item 'ItemXL Typo Blade': '$requires' works only at the top of a file, not in a record"
+    ],
+    "contains": [
+      [
+        "dlc/dlcitemxl/data/gameplay/items/itemxl.xml",
+        "prise=\"400\""
+      ]
     ],
     "absent": [
       [

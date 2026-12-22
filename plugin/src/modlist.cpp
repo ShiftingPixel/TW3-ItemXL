@@ -20,10 +20,35 @@ static std::string u8(const fs::path& p) { return p.u8string(); }
 std::vector<std::string> list_dirs(const std::string& dir) {
     std::vector<std::string> out;
     std::error_code ec;
-    for (auto& e : fs::directory_iterator(fs::u8path(dir), ec))
-        if (e.is_directory(ec)) out.push_back(u8(e.path().filename()));
+    for (auto it = fs::directory_iterator(fs::u8path(dir), ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+        std::error_code entry;
+        if (it->is_directory(entry)) out.push_back(u8(it->path().filename()));
+    }
     std::sort(out.begin(), out.end());
     return out;
+}
+
+bool order_after(std::vector<std::string>& order, const std::map<std::string, std::set<std::string>>& after) {
+    // a mod moves again only when one it names has moved past it, so without a contradiction this many moves are enough
+    const size_t limit = after.size() * (after.size() + 1) / 2;
+    std::vector<std::string> names;
+    for (auto& m : order) names.push_back(lower(m));
+    for (size_t moves = 0; moves <= limit; moves++) {
+        bool moved = false;
+        for (size_t i = 0; i < order.size() && !moved; i++) {
+            auto it = after.find(order[i]);
+            if (it == after.end()) continue;
+            size_t last = i;
+            for (size_t j = i + 1; j < order.size(); j++)
+                if (it->second.count(names[j])) last = j;
+            if (last == i) continue;
+            std::rotate(order.begin() + i, order.begin() + i + 1, order.begin() + last + 1);
+            std::rotate(names.begin() + i, names.begin() + i + 1, names.begin() + last + 1);
+            moved = true;
+        }
+        if (!moved) return true;
+    }
+    return false;
 }
 
 std::string own_binary_stamp() {
@@ -31,9 +56,9 @@ std::string own_binary_stamp() {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             reinterpret_cast<LPCWSTR>(&own_binary_stamp), &h))
         return "";
-    wchar_t path[MAX_PATH];
-    DWORD n = GetModuleFileNameW(h, path, MAX_PATH);
-    if (!n || n >= MAX_PATH) return "";
+    wchar_t path[MAX_PATH * 4];
+    DWORD n = GetModuleFileNameW(h, path, MAX_PATH * 4);
+    if (!n || n >= MAX_PATH * 4) return "";
     WIN32_FILE_ATTRIBUTE_DATA a;
     if (!GetFileAttributesExW(path, GetFileExInfoStandard, &a)) return "";
     return std::to_string(((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow) + " " +
@@ -117,10 +142,7 @@ static std::string settings_text(const Bytes& b) {
         std::wstring w;
         for (size_t i = 2; i + 1 < b.size(); i += 2)
             w.push_back(le ? (wchar_t)(b[i] | (b[i + 1] << 8)) : (wchar_t)((b[i] << 8) | b[i + 1]));
-        int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
-        std::string out(n, '\0');
-        WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), out.data(), n, nullptr, nullptr);
-        return out;
+        return to_utf8(w);
     }
     std::string s(b.begin(), b.end());
     return starts_with(s, "\xEF\xBB\xBF") ? s.substr(3) : s;

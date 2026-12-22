@@ -42,7 +42,7 @@ function ProcessDamageIncrease(out dmgInfos : array< SRawDamage >)
 }
 ```
 
-Other mods can then give the behavior to their own items with one YAML line, or take it away with `!remove`.
+Other mods can then give the behavior to their own items with one YAML line or take it away with `!remove`.
 The complete example is in [`examples/modItemXLThirdHit`](../../examples/modItemXLThirdHit).
 
 The script goes into `Mods\<mod>\content\scripts\local\`.
@@ -61,15 +61,16 @@ can do that to the same class at once. Use them whenever possible:
 | `@replaceMethod(Class)` | replaces an existing function; only one mod can do that per function, so prefer `@wrapMethod` |
 
 Since the Remastered patch (5.0), events and states can be annotated as well, and native functions can be wrapped. A
-wrapped event is declared with `function`, not `event`, and without a return type; `return wrappedMethod(...)` passes
-on the event's result (`@wrapMethod(CR4Player) function OnHolsteredItem(category : name, slotName : name)`). States are annotated with the
-state's class name, `<Parent>State<Name>`, for example `@wrapMethod(WeaponHolsterStateSelectingWeapon)`.
+wrapped event is declared with `function`, not `event`, and without a return type. `return wrappedMethod(...)` passes on
+the event's result (`@wrapMethod(CR4Player) function OnHolsteredItem(category : name, slotName : name)`). States are
+annotated with the state's class name, `<Parent>State<Name>`, for example
+`@wrapMethod(WeaponHolsterStateSelectingWeapon)`.
 
 ## Item names in scripts
 
-A name literal in WitcherScript (`'Long Steel Sword'`) may hold letters, digits, and spaces, but no brackets or other
-signs, and WitcherScript has no `StringToName` or similar conversion. An item called `My Sword (Steel)` cannot be named in
-a script directly. Either choose names without such signs for items that scripts use, or find them by tag:
+A name literal in WitcherScript (`'Long Steel Sword'`) may hold letters, digits and spaces, but no brackets or other
+signs, and WitcherScript has no `StringToName` or similar conversion. An item called `My Sword (Steel)` cannot be named
+in a script directly. Either choose names without such signs for items that scripts use or find them by tag:
 
 ```witcherscript
 var names : array<name>;
@@ -80,7 +81,7 @@ names = theGame.GetDefinitionsManager().GetItemsWithTag('MyThirdHit');
 
 Scripts read the values the game loaded, which are ItemXL's result. For example
 `theGame.GetDefinitionsManager().ItemHasTag(itemName, 'MyTag')` or the inventory functions on an item. Values that a
-script changes at runtime are outside ItemXL; the report does not see them.
+script changes at runtime are outside ItemXL, so the report does not see them.
 
 ## Effects tied to item tags
 

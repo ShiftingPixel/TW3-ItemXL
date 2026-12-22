@@ -18,37 +18,7 @@ namespace itemxl {
 
 namespace {
 
-std::vector<std::string> dirs_in(const std::string& dir) {
-    std::vector<std::string> out;
-    std::error_code ec;
-    for (auto& e : fs::directory_iterator(fs::u8path(dir), ec))
-        if (e.is_directory(ec)) out.push_back(e.path().u8string());
-    std::sort(out.begin(), out.end());
-    return out;
-}
-
-std::vector<std::string> bundles_in(const std::string& dir) {
-    std::vector<std::string> out;
-    std::error_code ec;
-    if (!fs::is_directory(fs::u8path(dir), ec)) return out;
-    for (auto& e : fs::recursive_directory_iterator(fs::u8path(dir), ec))
-        if (e.is_regular_file(ec) && lower(e.path().extension().u8string()) == ".bundle") out.push_back(e.path().u8string());
-    std::sort(out.begin(), out.end());
-    return out;
-}
-
-std::string json_str(const std::string& s) {
-    std::string o = "\"";
-    for (unsigned char c : s) {
-        if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
-        else if (c == '\n') o += "\\n";
-        else if (c == '\r') o += "\\r";
-        else if (c == '\t') o += "\\t";
-        else if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
-        else o += (char)c;
-    }
-    return o + "\"";
-}
+std::string json_str(const std::string& s) { return to_json(Value::str(s)); }
 
 }  // namespace
 
@@ -56,11 +26,13 @@ std::string json_str(const std::string& s) {
 
 bool GameData::load(const std::string& game, const std::string& dlc_dir, const std::string& lang) {
     std::vector<std::string> bundles;
-    for (auto& d : dirs_in(game + "\\content"))
-        for (auto& b : bundles_in(d)) bundles.push_back(b);
+    auto add = [&](const std::string& dir) {
+        for (auto& b : scan_files(dir, ".bundle", true)) bundles.push_back(b.path);
+    };
+    for (auto& d : list_dirs(game + "\\content")) add(game + "\\content\\" + d);
     size_t first_dlc = bundles.size();
-    for (auto& d : dirs_in(dlc_dir.empty() ? game + "\\dlc" : dlc_dir))
-        for (auto& b : bundles_in(d + "\\content")) bundles.push_back(b);
+    const std::string dlc = dlc_dir.empty() ? game + "\\dlc" : dlc_dir;
+    for (auto& d : list_dirs(dlc)) add(dlc + "\\" + d + "\\content");
 
     struct Raw { std::string path; Bytes data; bool dlc; int order; };
     std::map<std::string, Raw> raw;
@@ -266,9 +238,8 @@ std::string schema(GameData& g) {
         return c;
     };
     std::string langs = "{\"type\": [\"object\", \"string\"], \"properties\": {";
-    for (const char* l : {"ar", "br", "cn", "cz", "de", "en", "es", "esmx", "fr", "hu", "it", "jp", "kr", "pl", "ru",
-                          "tr", "ua", "zh"})
-        langs += std::string(l[0] == 'a' ? "" : ", ") + json_str(l) + ": {\"type\": \"string\"}";
+    for (const char* l : TEXT_LANGS)
+        langs += std::string(l == TEXT_LANGS[0] ? "" : ", ") + json_str(l) + ": {\"type\": \"string\"}";
     std::string inner = langs + "}, \"additionalProperties\": false}";
     // `description: !append {...}` (VS Code does not see the tag, the test sees it as a key "!append")
     langs += ", \"!append\": " + inner + "}, \"additionalProperties\": false}";
@@ -341,10 +312,6 @@ std::string schema(GameData& g) {
     o += "  }\n}\n";
     return o;
 }
-
-}  // namespace itemxl
-
-namespace itemxl {
 
 std::string new_yaml(GameData& g, const std::string& name, const std::string& base, const std::string& tag_in,
                      std::string& error) {

@@ -14,15 +14,14 @@ item:
 ```
 
 The copy keeps everything of the original: category, model (`equip_template`), abilities, tags. Change what should
-differ. If a record of that name exists already, it is not new: `$base` is ignored and the fields change the existing
-record.
+differ. If a record of that name already exists, `$base` is ignored and the fields change the existing record.
 
 `$base` copies the record as the **game files** have it, not as other mods changed it. If a mod gives the original
-more rune slots, your copy does not get them. Set the value yourself, or use [`$if`](06-rules.md#if) to follow such a
+more rune slots, your copy does not get them. Set the value yourself or use [`$if`](06-rules.md#if) to follow such a
 mod only when it is installed.
 
 `$base` can also name a new record of another mod. That record is created first, whatever the load order of the two
-mods; name the other mod in [`$requires`](06-rules.md#requires).
+mods. Name the other mod in [`$requires`](06-rules.md#requires).
 
 Abilities work the same way:
 
@@ -123,7 +122,7 @@ The line goes into every language: each language keeps its own description, and 
 (ItemXL puts the `<br>` in between). A language you leave out gets the English line.
 
 Another mod translates the line the same way as above: it writes only its languages and leaves out `en`. An `!append`
-without `en` adds no line; its languages replace those of the appended line:
+without `en` adds no line. Its languages replace those of the appended line:
 
 ```yaml
 item:
@@ -132,18 +131,19 @@ item:
       description: !append {de: Jeder dritte Treffer richtet doppelten Schaden an., zh: 每第三次命中造成双倍伤害。}
 ```
 
-As with names, the mod later in load order wins when two write the same language. If the record has no appended line with English, the report warns and the translation is ignored. When several mods
-appended lines to the same description, translations go to the first of these lines.
+As with names, the mod later in load order wins when two write the same language. If the record has no appended line
+with English, the report warns and the translation is ignored. When several mods appended lines to the same description,
+translations go to the first of these lines.
 
-Descriptions understand a few HTML-like tags. `<br>` starts a new line. `<font color='#RRGGBB'>…</font>` gives the
-text inside another colour: `#RRGGBB` is a colour in hexadecimal, red, green, and blue from `00` to `FF`, as in HTML
-and CSS (`#FF0000` red, `#00FF00` green, `#FFFFFF` white). Text outside a `<font>` tag has the tooltip's own colour.
+Descriptions understand a few HTML-like tags. `<br>` starts a new line. `<font color='#RRGGBB'>…</font>` gives the text
+inside another color. `#RRGGBB` is a hexadecimal color as in HTML and CSS, with red, green and blue from `00` to `FF`
+(`#FF0000` red, `#00FF00` green, `#FFFFFF` white). Text outside a `<font>` tag has the tooltip's own color.
 
 ```yaml
       description: !append {en: "<font color='#FF6060'>Every third hit deals double damage.</font>"}
 ```
 
-## Merchants, loot, and recipes
+## Merchants, loot and recipes
 
 Three short forms create the records an item needs to appear in the game:
 
@@ -164,24 +164,25 @@ item:
       sell: [_store__Hattori_Master_Blacksmith]   # who sells the diagram
 ```
 
-- `$sell` and `$loot` take a list of loot list names, or a mapping from names to entry fields. They always **add** an
-  entry for your item; the rest of the list stays as it is, so they cannot wipe a merchant's or enemy's loot.
+- `$sell` and `$loot` take a list of loot list names or a mapping from names to entry fields. They always **add** an
+  entry for your item. The rest of the list stays as it is, so they cannot wipe a merchant's or enemy's loot.
 - Each entry gives one item unless you set `quantity_min` and `quantity_max`: with `quantity_max: 2` that entry gives
   one or two. Other fields of the game's loot entries (`chance`, `player_level_min`, `player_level_max`) can be set
-  the same way; look at a list with [`itemxl-cli show <list> --tag loot`](10-cli.md#show) to see what the game uses
+  the same way. Look at a list with [`itemxl-cli show <list> --tag loot`](10-cli.md#show) to see what the game uses
   there. How the game uses `chance` is explained [below](#how-the-game-picks-loot).
 - `$recipe` creates the diagram `<name> schematic` and its crafting record.
 - The diagram's name is the game's word for a diagram plus the item's name, in every language: `Schema: …` in
   German, `Diagram: …` in English. It follows the item's name as it is after all mods, so a translation of the item
   also translates its diagram.
 - `rarity` is the quality of the diagram item, not of the crafted item. ItemXL gives the diagram the game's quality
-  ability `<rarity> _Stats`, as the game's own diagrams have it; the inventory shows it as the colour of the name.
-  Allowed, from low to high: `Master`, `Magic` (the default), `Relic`, `SetItem` (the quality of the witcher school gear).
-- Merchant and loot list names are found with [`itemxl-cli search _store_ --tag loot`](10-cli.md#search).
+  ability `<rarity> _Stats`, as the game's own diagrams have it. The inventory shows it as the color of the name.
+  Allowed, from low to high: `Master`, `Magic` (the default), `Relic`, `SetItem` (the quality of the witcher school
+  gear).
+- You find merchant and loot list names with [`itemxl-cli search _store_ --tag loot`](10-cli.md#search).
 
 ### Alchemy recipes
 
-`$alchemy` does for potions, bombs, oils, and decoctions what `$recipe` does for crafted items: it creates the
+`$alchemy` does for potions, bombs, oils and decoctions what `$recipe` does for crafted items: it creates the
 recipe and the recipe item the player reads to learn it, both named `<name> recipe`.
 
 ```yaml
@@ -196,14 +197,14 @@ item:
       sell: [_store__Hattori_Master_Blacksmith]   # who sells the recipe
 ```
 
-The new recipe follows the game's recipe for the `$base` item: it takes over what kind of brew it is (potion, bomb,
-oil, decoction) and the look of its recipe item. For an item without a game recipe, name one with `like:`
+The new recipe follows the game's recipe for the `$base` item. It takes over the kind of brew (potion, bomb, oil or
+decoction) and the look of its recipe item. For an item without a game recipe, name one with `like:`
 (`like: Recipe for Grapeshot 1`).
 
-The recipe item's name is built like the game's: the word the game's own recipes of that kind start with, and the
-item's name, in every language: `Manuscript page: My Potion`, `Manuskriptseite: Mein Trank`. Potions, bombs, and oils
-get `Manuscript page:`, decoctions `Torn-out page:`, substances and dyes `Formula:`. Like a diagram's name, it follows
-the item's name after all mods.
+The recipe item's name is built like the game's in every language. It starts with the word the game's own recipes of
+that kind use, followed by the item's name, for example `Manuscript page: My Potion` or `Manuskriptseite: Mein Trank`.
+Potions, bombs and oils get `Manuscript page:`, decoctions `Torn-out page:`, substances and dyes `Formula:`. Like a
+diagram's name, it follows the item's name after all mods.
 
 | Field | Meaning |
 |---|---|
@@ -214,10 +215,10 @@ the item's name after all mods.
 | `like` | the game's recipe to follow (default: the recipe of `$base`) |
 | `sell` | merchants that sell the recipe item |
 
-Potions, bombs, oils, and decoctions are single items: the player has each one once. The game brews one only while
+Potions, bombs, oils and decoctions are single items: the player has each one once. The game brews one only while
 the player does not have it yet, nor a higher level of it (an item whose name starts the same, such as `Swallow 2`
 for `Swallow 1`). How often it can be used is its **`ammo`** stat, in one of its abilities (Swallow 3, Grapeshot 2,
-Beast Oil 20, decoctions 1); meditating refills it. To change the uses, give the item a copy of that ability:
+Beast Oil 20, decoctions 1). Meditating refills it. To change the uses, give the item a copy of that ability:
 
 ```yaml
 ability:
@@ -237,19 +238,18 @@ A loot list hands out a few of its entries, not each entry on its own. This is h
 game's code):
 
 - **How many entries:** a random number between the list's own `quantity_min` and `quantity_max` (the attributes of
-  the `<loot>` element, not of the entries). The drowners' list has 0 and 2: a drowner gives zero, one, or two
+  the `<loot>` element, not of the entries). The drowners' list has 0 and 2: a drowner gives zero, one or two
   different things.
-- **Which entries:** entries with `chance="-1"` always come first. The rest are drawn one by one, and `chance` is a
+- **Which entries:** Entries with `chance="-1"` always come first. The rest are drawn one by one, and `chance` is a
   **weight**, not a percentage: an entry with chance 50 next to entries that add up to 150 is drawn in about a quarter
   of the draws. An entry is drawn only once per hand-out, and the order of the entries does not matter. An entry
-  that `$sell` or `$loot` adds without a `chance` gets `-1`; it comes first, but only when the list hands out at
+  that `$sell` or `$loot` adds without a `chance` gets `-1`. It comes first, but only when the list hands out at
   least one entry.
-- **Small lists:** if the list has no more entries than it hands out, every entry with a chance above 0 is given,
-  whatever its chance.
+- **Small lists** with no more entries than they hand out give every entry with a chance above 0, whatever its chance.
 - **How many of each:** the entry's own `quantity_min` and `quantity_max`.
 
 Entries whose `player_level_min`/`player_level_max` do not fit the player's level are left out first (0 means no
-limit). So for an item to drop more often, raise its `chance` compared to the others in the list; to give more items
+limit). So for an item to drop more often, raise its `chance` compared to the others in the list. To give more items
 per enemy, raise the list's `quantity_max`:
 
 ```yaml
@@ -266,7 +266,7 @@ Your changes go to both copies.
 
 ## Checks for new items
 
-The report warns when a new item lacks something the game needs: a category, a name text, an icon, or a look
+The report warns when a new item lacks something the game needs: a category, a name text, an icon or a look
 (`equip_template`) for things that can be worn or held. A `$base` copy has all of them already. Items with the tag
 `NoShow` never appear in the inventory (scabbards and other technical items), so they need no icon or name text.
 

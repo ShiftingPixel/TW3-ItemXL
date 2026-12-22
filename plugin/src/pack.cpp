@@ -3,7 +3,7 @@
 //
 // blob0.bundle
 //   header 0x20: "POTATO70", u32 bundleSize (data end, aligned 16), u32 0, u32 tableSize,
-//                u16 5, u16 dataOffset (0x20 + tableSize), 8 zero bytes
+//                u16 5, u32 dataOffset (0x20 + tableSize), 6 zero bytes
 //   entry 0x130: name[0x100], hash[0x10] = 0, u64 offset, u32 size, u32 zsize, u32 crc32(data), u32 compression, 8 zero
 //   data: each file at a 16-aligned offset, stored uncompressed (compression 0; the game reads that too)
 //
@@ -19,7 +19,7 @@
 #include "itemxl.hpp"
 
 #include <algorithm>
-#include <cstdio>
+#include <filesystem>
 
 namespace itemxl {
 
@@ -221,7 +221,7 @@ static Bytes bundle_bytes(const std::map<std::string, const Bytes*>& files, Pack
     pb.data_offset = data_off;
     Bytes out{'P', 'O', 'T', 'A', 'T', 'O', '7', '0'};
     out.reserve((size_t)pb.size);
-    put32(out, pb.size); put32(out, 0); put32(out, table); put16(out, 5); put32(out, data_off);     // u32, as in the game's bundles: more than 214 files pass 0xFFFF
+    put32(out, pb.size); put32(out, 0); put32(out, table); put16(out, 5); put32(out, data_off);
     out.insert(out.end(), 6, 0);
     for (auto& e : pb.entries) {
         Bytes name(0x110, 0);
@@ -261,7 +261,10 @@ bool write_content(const std::string& content_dir, const std::map<std::string, B
     bool ok = write_file(content_dir + "\\blob0.bundle", blob.data(), blob.size()) &&
               write_file(content_dir + "\\metadata.store", meta.data(), meta.size());
     if (ok && !buf.empty()) ok = write_file(content_dir + "\\buffers0.bundle", buf.data(), buf.size());
-    if (ok && buf.empty()) std::remove((content_dir + "\\buffers0.bundle").c_str());
+    if (ok && buf.empty()) {
+        std::error_code ec;
+        std::filesystem::remove(std::filesystem::u8path(content_dir + "\\buffers0.bundle"), ec);
+    }
     if (!ok) error = "cannot write " + content_dir;
     return ok;
 }

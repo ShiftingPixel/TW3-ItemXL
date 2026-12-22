@@ -1,7 +1,7 @@
 # Operations
 
-A plain value replaces what the game has. Operations change it instead: add to a list, take something out, multiply
-a number. They are what lets several mods change the same record without overwriting each other.
+A plain value replaces what the game has. Operations change what is there instead, for example by adding to a
+list or multiplying a number. With them, several mods can change the same record without overwriting each other.
 
 ## Two ways to write an operation
 
@@ -76,7 +76,7 @@ ability:
 ```
 
 `!scale` and `!offset` from several mods add up: two mods with `!scale 1.1` give `1.21`. They are never a
-conflict. Setting a plain value is: if two mods set the same field to different values, the report lists a conflict
+conflict. Plain values can be one. If two mods set the same field to different values, the report lists a conflict
 and the load order decides (see [Load order and compatibility](08-load-order-and-compatibility.md)).
 
 ## Removing
@@ -99,9 +99,9 @@ loot:
       - {name: Silver Bolt, quantity_min: 1, quantity_max: 3}
 ```
 
-Always add with `!append`. Other forms change existing entries instead of adding, and could take away what the game
-and other mods put into the list. For selling or dropping a new item there are shorter ways, `$sell` and `$loot`;
-see [New items](05-new-items.md#merchants-loot-and-recipes).
+Always add with `!append`. Other forms change existing entries instead of adding new ones and could take away what the
+game and other mods put into the list. For selling or dropping a new item there are shorter ways, `$sell` and `$loot`.
+See [New items](05-new-items.md#merchants-loot-and-recipes).
 
 ## XML as it is
 

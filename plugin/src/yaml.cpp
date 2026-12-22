@@ -2,18 +2,18 @@
 //
 // Supported: block mappings and sequences (also "- key: value" items), flow {..} and [..] (also over several
 // lines), plain / 'single' / "double" quoted scalars, | and > block scalars, comments, several documents (---),
-// and the project's tags (yaml_tag_known).
+// and the project's tags (yaml_tag_known, defined outside this file).
 // Anchors and aliases (&name, *name) and merge keys (<<: *name) as in PyYAML; an alias is a copy.
 // Not supported (an error names the line): complex keys (?), other tags.
-#include <map>
 #include "itemxl.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <cstdio>
+#include <cstring>
+#include <map>
 #include <regex>
-#include <sstream>
+#include <set>
 
 namespace itemxl {
 
@@ -165,7 +165,8 @@ static std::string no_underscores(std::string s) {
 }
 
 Value yaml_resolve_scalar(const std::string& t) {
-    static const std::regex re_bool("yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF");
+    static const std::set<std::string> yes = {"yes", "Yes", "YES", "true", "True", "TRUE", "on", "On", "ON"};
+    static const std::set<std::string> no = {"no", "No", "NO", "false", "False", "FALSE", "off", "Off", "OFF"};
     static const std::regex re_int_bin("[-+]?0b[0-1_]+");
     static const std::regex re_int_oct("[-+]?0[0-7_]+");
     static const std::regex re_int_dec("[-+]?(?:0|[1-9][0-9_]*)");
@@ -176,12 +177,12 @@ Value yaml_resolve_scalar(const std::string& t) {
         "|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\\.[0-9_]*|[-+]?\\.(?:inf|Inf|INF)|\\.(?:nan|NaN|NAN)");
     Value v;
     if (t.empty() || t == "~" || t == "null" || t == "Null" || t == "NULL") return v;
-    if (std::regex_match(t, re_bool)) {
+    if (yes.count(t) || no.count(t)) {
         v.type = Value::Bool;
-        char c = t[0];
-        v.b = c == 'y' || c == 'Y' || c == 't' || c == 'T' || t == "on" || t == "On" || t == "ON";
+        v.b = yes.count(t) > 0;
         return v;
     }
+    if (!std::strchr("+-.0123456789", t[0])) return Value::str(t);   // no number: spares the expressions below
     auto sign_of = [](std::string& s) {
         int sg = 1;
         if (!s.empty() && (s[0] == '-' || s[0] == '+')) { if (s[0] == '-') sg = -1; s.erase(0, 1); }
@@ -481,6 +482,7 @@ struct Flow {
 
 struct Block {
     std::vector<Line> L;
+    const std::vector<std::string>& raw;   // every line of the file as it is, for block scalars
     Anchors anchors;
     size_t alias_budget = YAML_MAX_ALIAS_NODES;
     size_t n() const { return L.size(); }
@@ -604,11 +606,13 @@ struct Block {
             // flow or quoted: may go on over the next lines
             std::string text = rest;
             for (;;) {
-                Flow f{text, 0, line, &anchors, &alias_budget};
+                size_t budget = alias_budget;          // each try starts anew: only the last one counts
+                Flow f{text, 0, line, &anchors, &budget};
                 try {
                     v = f.value(depth + 1);
                     f.ws();
                     if (f.i != text.size()) fail(line, "unexpected text after a value: " + text.substr(f.i));
+                    alias_budget = budget;
                     break;
                 } catch (YamlError& e) {
                     bool open = e.msg.find("unclosed") != std::string::npos;
@@ -617,20 +621,8 @@ struct Block {
                     idx++;
                 }
             }
-            if (!tag.empty() && v.type == Value::Str) v = Value::str(v.s);
         } else if (rest[0] == '|' || rest[0] == '>') {
-            bool fold = rest[0] == '>';
-            std::string out;
-            int bi = -1;
-            while (idx < n() && L[idx].indent > parent) {
-                if (bi < 0) bi = L[idx].indent;
-                std::string part = std::string((size_t)(L[idx].indent - bi), ' ') + L[idx].text;
-                if (!out.empty()) out += fold ? " " : "\n";
-                out += part;
-                idx++;
-            }
-            if (rest.find('-') == std::string::npos) out += "\n";
-            v = Value::str(out);
+            v = Value::str(block_scalar(rest, idx, parent, line));
         } else if (rest[0] == '*') {
             if (!tag.empty()) fail(line, "a tag before an alias is not supported");
             v = alias(anchors, trim(rest.substr(1)), line, alias_budget);
@@ -642,11 +634,37 @@ struct Block {
             }
             v = tag.empty() ? yaml_resolve_scalar(text) : Value::str(text);
         }
-        if (!tag.empty()) {
-            if (v.type == Value::Str && v.s.empty() && rest.empty()) v = Value();
-            return make_op(tag, v, line);
+        return tag.empty() ? v : make_op(tag, v, line);
+    }
+
+    // The text of a | or > scalar whose header is on line `line`. It is taken from the file's own lines, because blank
+    // lines and "#" belong to it. The rules (folding, "-" and "+", an indentation digit) are PyYAML's.
+    std::string block_scalar(const std::string& header, size_t& idx, int parent, int line) {
+        const bool fold = header[0] == '>';
+        const size_t digit = header.find_first_of("123456789");
+        size_t indent = digit == std::string::npos ? 0 : (size_t)(std::max(parent, 0) + header[digit] - '0');
+        std::string out, blank;                        // blank: the line breaks of the blank lines since the last text
+        bool any = false, joins = false;               // joins: the last line may be folded with the next one
+        size_t at = (size_t)line;                      // counted from 0: the line after the header
+        for (; at < raw.size(); at++) {
+            const std::string& s = raw[at];
+            size_t col = s.find_first_not_of(' ');
+            if (s.find_first_not_of(" \t") == std::string::npos) { blank += '\n'; continue; }
+            if (!indent && (int)col > parent) indent = col;
+            if ((int)col <= parent || col < indent || s == "---" || s == "...") break;
+            bool plain = s[indent] != ' ' && s[indent] != '\t';
+            if (!any) out = blank;
+            else if (fold && joins && plain) out += blank.empty() ? " " : blank;
+            else out += "\n" + blank;
+            out += s.substr(indent);
+            blank.clear();
+            joins = plain;
+            any = true;
         }
-        return v;
+        while (idx < n() && L[idx].no <= (int)at) idx++;
+        if (any && header.find('-') == std::string::npos) out += '\n';
+        if (header.find('+') != std::string::npos) out += blank;
+        return out;
     }
 
     static bool in_map_key(const std::string& t) { return is_seq_item(t) || key_colon(t) != std::string::npos; }
@@ -657,13 +675,13 @@ struct Block {
 std::vector<Value> yaml_load_all(const std::string& src, std::string& error) {
     std::vector<Value> docs;
     std::vector<std::vector<Line>> parts(1);
-    std::string text = starts_with(src, "\xEF\xBB\xBF") ? src.substr(3) : src;
-    std::istringstream in(text);
-    std::string raw;
+    std::vector<std::string> lines = split(starts_with(src, "\xEF\xBB\xBF") ? src.substr(3) : src, '\n');
+    if (lines.back().empty()) lines.pop_back();   // the end of the last line, not a line of its own
     int no = 0;
-    while (std::getline(in, raw)) {
+    for (auto& line : lines) {
         no++;
-        raw = rstrip(raw);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        std::string raw = rstrip(line);
         if (raw == "---" || starts_with(raw, "--- ")) {
             parts.emplace_back();
             if (raw.size() > 4) parts.back().push_back(Line{0, trim(raw.substr(4)), no});
@@ -681,7 +699,7 @@ std::vector<Value> yaml_load_all(const std::string& src, std::string& error) {
     try {
         for (auto& p : parts) {
             if (p.empty()) continue;
-            Block b{p, {}};
+            Block b{p, lines, {}};
             size_t idx = 0;
             Value v = b.node(idx, b.L[0].indent);
             if (idx < b.n()) fail(b.L[idx].no, "unexpected text");

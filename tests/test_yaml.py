@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -42,7 +43,6 @@ def run(verbose: bool = False) -> list[str]:
 
     # Edge-case hardening: huge integers fall back to strings without throwing, invalid hex escapes and
     # alias-bomb / deep nesting fail cleanly with ERROR instead of crashing or hanging.
-    import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         def check_raw(name: str, body: str, expect_err: bool, expect_substr: str = ""):
             p = os.path.join(tmp, name)

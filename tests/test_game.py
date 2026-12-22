@@ -4,8 +4,9 @@ After a game update this says what changed, sorted by what it means for ItemXL (
 07-game-updates.md says what to do for each part):
 
   [game]           witcher3.exe's file version (not the patch number the game's menu shows); informational
-  [witcherscript]  the game's functions itemxl.ws wraps or calls, as the game declares them; a wrap whose arguments
-                   no longer match the game's is an error on its own (the game's scripts would not compile)
+  [witcherscript]  the game's functions itemxl.ws wraps or uses, as the game declares them, with a hash of the
+                   function's body; a wrap whose arguments no longer match the game's is an error on its own (the
+                   game's scripts would not compile)
   [definitions]    every definition XML of the game: a hash of its text as itemxl-cli roundtrip writes it
 
     python tests/test_game.py            compare; the new snapshot and a diff go to the work folder
@@ -27,8 +28,9 @@ import gamecheck  # noqa: E402
 
 BASELINE = os.path.join(HERE, "game_baseline.txt")
 
-# the game's functions itemxl.ws calls (plugin/src/script.cpp), with the class that declares them; "" for a global one
-CALLS = [
+# what itemxl.ws (plugin/src/script.cpp) uses of the game besides its wraps, with the class that declares it; "" for a
+# global function
+USES = [
     ("", "NameToString"),
     ("CDefinitionsManagerAccessor", "GetItemCategory"),
     ("CEntity", "AddTimer"),
@@ -53,13 +55,7 @@ def itemxl_ws() -> str:
 
 def witcherscript(problems: list[str]) -> list[str]:
     texts = gamecheck.script_texts(paths.GAME)
-    lines = gamecheck.check_wraps("itemxl.ws", itemxl_ws(), texts, problems)
-    for cls, name in CALLS:
-        decl = gamecheck.declaration(texts, cls, name)
-        if decl is None:
-            problems.append(f"itemxl.ws calls {cls or '(global)'}.{name}, which the game's scripts no longer have")
-        lines.append(f"calls {cls or '(global)'}.{name}: {decl or '(missing)'}")
-    return sorted(set(lines))
+    return gamecheck.check_script("itemxl.ws", itemxl_ws(), USES, texts, problems)
 
 
 def definitions(problems: list[str]) -> list[str]:
@@ -93,7 +89,8 @@ def run(update: bool = False) -> tuple[list[str], str]:
     now = snapshot(problems)
     return gamecheck.compare(
         "ItemXL", BASELINE, now, problems, os.path.join(paths.WORK, "game"), update,
-        {"witcherscript": "change itemxl.ws in plugin/src/script.cpp to the game's new declarations"},
+        {"witcherscript": "change itemxl.ws in plugin/src/script.cpp to the game's new declarations; where only the body of "
+                          "a function changed, check that itemxl.ws still does what it should"},
         ("definitions", "definitions.txt",
          "python tests/run_all.py --build must pass (ItemXL reads and writes every definition XML); "
          "copy the list for mod authors from {listing} into CHANGELOG.md"))

@@ -1,7 +1,8 @@
-"""The parts of tests/test_game.py that are the same in ItemXL and UIXL: the game's version, its script declarations,
-and comparing a snapshot with tests/game_baseline.txt."""
+"""The parts of tests/test_game.py that are the same in ItemXL and UIXL: the game's version, what our script
+uses of the game's scripts, and comparing a snapshot with tests/game_baseline.txt."""
 import ctypes
 import difflib
+import hashlib
 import os
 import re
 
@@ -41,36 +42,80 @@ def arg_types(args: str) -> list[str]:
     return [a.split(":")[1].strip().lower() for a in args.split(",") if ":" in a]
 
 
-def declaration(texts: list[str], cls: str, name: str) -> str | None:
-    """the declaration of cls.name inside class cls (name alone, at the start of a line, when cls is ""), on one line"""
-    fn = r"((?:\w+\s+)*(?:event|function)\s+" + name + r"\s*\([^)]*\)[^{;\n]*)"
+def strip_comments(code: str) -> str:
+    return re.sub(r'("(?:\\.|[^"\\\n])*")|//[^\n]*|/\*.*?\*/', lambda m: m.group(1) or " ", code, flags=re.S)
+
+
+def body_hash(code: str) -> str:
+    """a hash of the {...} that code begins with, without comments and line layout; "" when there is none"""
+    code = strip_comments(code).lstrip()
+    if not code.startswith("{"):
+        return ""
+    depth = 0
+    for m in re.finditer(r'"(?:\\.|[^"\\\n])*"|[{}]', code):
+        depth += {"{": 1, "}": -1}.get(m.group(), 0)
+        if depth == 0:
+            return hashlib.sha1(" ".join(code[:m.end()].split()).encode()).hexdigest()[:12]
+    return ""
+
+
+def declaration(texts: list[str], cls: str, name: str) -> tuple[str, str] | None:
+    """the declaration of cls.name inside class or struct cls (name alone, at the start of a line, when cls is ""), on
+    one line, and the hash of a function's body. name: a function, an event or a variable"""
+    fn = (r"((?:\w+[ \t]+)*(?:event|function)\s+" + name + r"\s*\([^)]*\)[^{;\n]*"
+          r"|(?:\w+[ \t]+)*var\s+" + name + r"\s*:[^;\n]*)")
     for t in texts:
         if not cls:
-            d = re.search(r"^" + fn, t, re.M)
+            d, end = re.search(r"^" + fn, t, re.M), len(t)
         else:
-            m = re.search(r"\bclass\s+" + cls + r"\b", t)
+            m = re.search(r"^[^\n/]*\b(?:class|struct)\s+" + cls + r"\b", t, re.M)
             if not m:
                 continue
-            end = re.search(r"\n(?:\w+\s+)*class\s+\w+", t[m.end():])
-            d = re.search(fn, t[m.start():m.end() + (end.start() if end else len(t))])
+            after = re.search(r"\n(?:\w+\s+)*(?:class|struct|state)\s+\w+", t[m.end():])
+            end = m.end() + after.start() if after else len(t)
+            d = re.compile(fn).search(t, m.start(), end)
         if d:
-            return " ".join(d.group(1).split())
+            return " ".join(strip_comments(d.group(1)).split()), body_hash(t[d.end():end])
     return None
 
 
-def check_wraps(script: str, ws: str, texts: list[str], problems: list[str]) -> list[str]:
-    """a line for every wrap of ws (the script named script); a wrap the game no longer matches is a problem"""
+def unlisted(script: str, ws: str, uses: list[tuple[str, str]]) -> list[str]:
+    """what ws calls or reads of the game without being in uses. A name that begins like the script is its own: the
+    build writes some of its functions"""
+    code = re.sub(r'"(?:\\.|[^"\\\n])*"|\'[^\'\n]*\'', '""', strip_comments(ws))
+    own = set(re.findall(r"\b(?:function|event)\s+(\w+)", code))
+    for names in re.findall(r"\bvar\s+([\w\s,]+):", code):
+        own.update(n.strip() for n in names.split(","))
+    language = {"if", "while", "for", "switch", "return", "array", "wrappedMethod", "wrapMethod", "addMethod",
+                "addField", "Size", "PushBack", "Clear", "Contains"}
+    used = set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", code)) | set(re.findall(r"\.([A-Za-z_]\w*)", code))
+    used |= set(re.findall(r"\bm_\w+", code))
+    casts = set(re.findall(r"\(\s*([A-Z]\w*)\s*\)\s*\w", code))
+    prefix = script.split(".")[0]
+    return sorted(n for n in used - own - language - casts - {n for _, n in uses}
+                  if not n.lower().startswith(prefix))
+
+
+def check_script(script: str, ws: str, uses: list[tuple[str, str]], texts: list[str],
+                 problems: list[str]) -> list[str]:
+    """a line for everything of the game that ws (the script named script) wraps or uses, as the game declares it, with
+    the hash of the function's body. What the game no longer has or declares differently in a wrap is a problem."""
     lines = []
-    for cls, name, args in wraps(ws):
-        decl = declaration(texts, cls, name)
-        if decl is None:
-            problems.append(f"{script} wraps {cls}.{name}, which the game's scripts no longer have")
-            lines.append(f"wraps {cls}.{name}: (missing)")
+    wrapped = wraps(ws)
+    for kind, cls, name, args in [("wraps", *w) for w in wrapped] + [("uses", *u, None) for u in uses]:
+        where = f"{cls or '(global)'}.{name}"
+        found = declaration(texts, cls, name)
+        if found is None:
+            problems.append(f"{script} {kind} {where}, which the game's scripts no longer have")
+            lines.append(f"{kind} {where}: (missing)")
             continue
-        if arg_types(re.search(r"\(([^)]*)\)", decl).group(1)) != arg_types(args):
-            problems.append(f"{script} wraps {cls}.{name}({args.strip()}), the game now declares {decl}")
-        lines.append(f"wraps {cls}.{name}: {decl}")
-    return lines
+        decl, body = found
+        if args is not None and arg_types(re.search(r"\(([^)]*)\)", decl).group(1)) != arg_types(args):
+            problems.append(f"{script} wraps {where}({args.strip()}), the game now declares {decl}")
+        lines.append(f"{kind} {where}: {decl}" + (f" {{body {body}}}" if body else ""))
+    known = uses + [(cls, name) for cls, name, _ in wrapped]
+    problems += [f"{script} uses {n}, which is missing in USES (tests/test_game.py)" for n in unlisted(script, ws, known)]
+    return sorted(set(lines))
 
 
 def sections(text: str) -> dict[str, list[str]]:
