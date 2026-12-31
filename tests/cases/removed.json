@@ -1,0 +1,26 @@
+{
+  "about": "Records a whole-file override leaves out on purpose: a card whose index another card of the mod has, and every record of a file the mod empties (only in that file: the game's own card of the same name stays). Other missing records are kept, with a warning. A change of another mod to a removed record is no error.",
+  "mods": {
+    "modCards": {"pack": "Mods/modCards"},
+    "modTweak": {"own": "Mods/modTweak"}
+  },
+  "dlc": {"dlccards": {"pack": "dlc/dlccards"}},
+  "expect": {
+    "conflicts": 0,
+    "errors": 0,
+    "warnings": 1,
+    "report_contains": ["gameplay/items/def_gwint_cards_final.xml: 1 record(s) the mod replaces or leaves out on purpose (first: card 'ballista2')",
+                        "dlc/dlccards/data/gameplay/items/dlc_cards.xml: 2 record(s) the mod replaces or leaves out on purpose"],
+    "contains": [
+      ["gameplay/items/def_gwint_cards_final.xml", "name=\"test_replacer\""],
+      ["gameplay/items/def_gwint_cards_final.xml", "name=\"horn\""],
+      ["gameplay/items/def_gwint_cards_final.xml", "name=\"kaedweni_siege\""],
+      ["gameplay/items_plus/def_gwint_cards_final.xml", "name=\"ballista2\""]
+    ],
+    "written": ["dlc/dlccards/data/gameplay/items/dlc_cards.xml"],
+    "absent": [
+      ["gameplay/items/def_gwint_cards_final.xml", "name=\"ballista2\""],
+      ["dlc/dlccards/data/gameplay/items/dlc_cards.xml", "<card "]
+    ]
+  }
+}

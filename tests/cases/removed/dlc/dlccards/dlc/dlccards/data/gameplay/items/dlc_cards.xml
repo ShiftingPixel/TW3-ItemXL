@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<redxml>
+  <definitions>
+    <gwint_card_definitions_final>
+      <card index="146" title="gwint_name_ballista" name="test_dlc_card" description="gwint_desc_ballista" item="" power="6" picture="nor_ballista_1" faction_index="F_NORTHERN_KINGDOM"><type_flags><flag name="TYPE_SIEGE"/></type_flags><effect_flags><flag name="EFFECT_NONE"/></effect_flags></card>
+      <card on_conflict="extend" index="1" title="gwint_name_ballista" name="horn" description="gwint_desc_ballista" item="" power="9" picture="nor_ballista_1" faction_index="F_NORTHERN_KINGDOM"><type_flags><flag name="TYPE_SIEGE"/></type_flags><effect_flags><flag name="EFFECT_NONE"/></effect_flags></card>
+    </gwint_card_definitions_final>
+  </definitions>
+</redxml>

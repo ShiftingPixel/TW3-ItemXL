@@ -206,7 +206,10 @@ def own_template(work: str, d: Depot) -> list:
             "      from: mymod\\own\\own_armor.w2ent\n      gloves: mymod\\own\\own_armor.w2ent\n"
             # a template without dye_* appearances (a "_meshes" one) on a quality 5 item: dyes do nothing
             "  ItemXL Nodye:\n    $base: Gryphon Armor 4\n    quality: 5\n    $appearance:\n"
-            "      from: t_01_mg__wolf_lvl5_meshes\n")
+            "      from: t_01_mg__wolf_lvl5_meshes\n"
+            # the same template with and without its color shift
+            + "".join(f"  ItemXL Shift{n}:\n    $base: Gryphon Armor 4\n    $appearance:\n"
+                      f"      from: t_01_mg__wolf_lvl5\n{colors}" for n, colors in (("A", ""), ("B", "      colors: off\n"))))
         out = os.path.join(w, "out")
         r = cli("build", "--game", paths.GAME, "--mods", os.path.join(w, "Mods"), "--out", out, "--force")
         rp = os.path.join(out, "itemxl_report.txt")
@@ -228,6 +231,9 @@ def own_template(work: str, d: Depot) -> list:
             xml = files["dlc\\dlcitemxl\\data\\gameplay\\items\\itemxl.xml"].decode("utf-8-sig")
             if 'equip_template="itemxl_itemxl_own"' not in xml:
                 problems.append("own template: the item does not use it")
+            kept, dropped = (files[f"dlc\\dlcitemxl\\data\\items\\itemxl\\itemxl_itemxl_shift{n}.w2ent"] for n in "ab")
+            if len(dropped) >= len(kept):
+                problems.append("colors: off does not drop the template's color shift")
     return problems
 
 

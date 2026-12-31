@@ -27,7 +27,7 @@ struct LiveRec {
     const Node* el;
 };
 
-using RecMap = std::map<std::pair<std::string, std::string>, LiveRec>;   // (tag, name) -> record
+using RecMap = std::map<RecordKey, LiveRec>;
 
 void collect(const Node& n, std::vector<std::string>& chain, RecMap& out) {
     for (auto& c : n.children) {

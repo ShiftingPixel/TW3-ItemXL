@@ -174,6 +174,18 @@ end
 return a .. ';' .. b
 )LUA";
 
+// A Lua string literal. Every byte is written as \ddd, so no text (a record's name, say) can end the literal and run
+// as code.
+static std::string lua_string(const std::string& s) {
+    std::string out = "\"";
+    for (unsigned char c : s) {
+        char b[8];
+        std::snprintf(b, sizeof b, "\\%03u", c);
+        out += b;
+    }
+    return out + "\"";
+}
+
 static void mount_delta(void*) {
     itemxl::LiveDelta d;
     int n;
@@ -194,9 +206,14 @@ static void mount_delta(void*) {
     std::string a = ran && semi != std::string::npos ? r.substr(0, semi) : r;
     std::string b = ran && semi != std::string::npos ? r.substr(semi + 1) : "";
     bool ok = ran && (a == "ok" || a == "none");
-    std::lock_guard<std::mutex> lk(g_mx);
+    {
+        std::lock_guard<std::mutex> lk(g_mx);
+        if (ok) g_loaded = std::move(g_pending);   // else it stays: the next change sends these records again
+        g_pending.clear();
+        g_mount = itemxl::LiveDelta();
+    }
+    // without the lock from here on: Lua and other mods run in the calls below
     if (ok) {
-        g_loaded = std::move(g_pending);
         if (a == "ok") {
             log_line("live: " + std::to_string(d.records) + " record(s) loaded into the game (itemxl_live_" +
                      std::to_string(n) + ".xml)");
@@ -221,8 +238,8 @@ static void mount_delta(void*) {
         if (!shown.empty()) {
             std::string text = shown.size() == 1 ? "ItemXL: " + shown[0] + " updated"
                                                  : "ItemXL: " + std::to_string(shown.size()) + " entries updated";
-            g_api->RunLua(("if w3.hud and w3.hud.message then pcall(w3.hud.message, [==[" + text +
-                           "]==], 3) end").c_str(), reply, sizeof reply);
+            g_api->RunLua(("if w3.hud and w3.hud.message then pcall(w3.hud.message, " + lua_string(text) +
+                           ", 3) end").c_str(), reply, sizeof reply);
             g_summary = "ItemXL: " + std::to_string(shown.size()) + " record(s) changed while the game runs";
         }
         // for other mods (w3.on_message("itemxl.live", fn) in Lua, RegisterOnMessage in a plugin, TW3SE_Receive in a
@@ -233,11 +250,8 @@ static void mount_delta(void*) {
             g_api->SendToChannel("itemxl.live", msg.c_str());
         }
     } else {
-        // g_loaded stays: the next change sends these records again
         log_line("live: not loaded: " + a);
     }
-    g_pending.clear();
-    g_mount = itemxl::LiveDelta();
 }
 
 static void live_build() {
@@ -395,7 +409,7 @@ TW3SE_EXPORT int TW3SE_PluginLoad(const TW3SE_Interface* api) {
         opt.mods_dir = opt.game + "\\Mods";
         std::string docs = itemxl::documents_folder();
         opt.mods_settings = docs.empty() ? "" : docs + "\\The Witcher 3\\mods.settings";
-        opt.out_mod = opt.mods_dir + "\\mod00000_ItemXL";
+        opt.out_mod = opt.mods_dir + "\\" OUTPUT_MOD;
         opt.environment = g_env;
         // TW3SE's own items (w3.items), written by TW3SE 1.4.0 and later
         opt.tw3se_items = opt.game + "\\bin\\x64_dx12\\tw3se\\files\\dlc\\dlctw3se\\data\\gameplay\\items\\tw3se_items.xml";

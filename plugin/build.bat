@@ -18,9 +18,9 @@ if not defined ZIG_LOCAL_CACHE_DIR set "ZIG_LOCAL_CACHE_DIR=%CD%\.zig-cache"
 set "PY=python"
 if exist "%USERPROFILE%\.local\bin\python3.14.exe" set "PY=%USERPROFILE%\.local\bin\python3.14.exe"
 if exist "%APPDATA%\Python\Python314\site-packages\ziglang\zig.exe" (
-    set "ZIG=%APPDATA%\Python\Python314\site-packages\ziglang\zig.exe"
+    set ZIG="%APPDATA%\Python\Python314\site-packages\ziglang\zig.exe"
 ) else (
-    set "ZIG=%PY% -m ziglang"
+    set ZIG="%PY%" -m ziglang
 )
 
 set "DLL=1"

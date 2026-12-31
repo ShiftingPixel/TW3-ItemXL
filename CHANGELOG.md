@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1
+
+- Gwent mods that replace the game's cards now work correctly: a card whose `index` the mod gives to another card is left out. Before, ItemXL added it again, and two cards with the same `index` broke the deck selection
+- A definition file that a mod empties on purpose stays empty. Before, ItemXL put the game's records back
+- The report lists the records left out this way under `[remove]`
+- `$appearance`: `colors: off` now drops the template's color shift. Before, it did nothing unless `off` was in quotes
+- The notice about entries changed while the game runs shows any name as plain text. Before, a name with certain characters could run as Lua code
+- A definition file with an invalid character reference (such as `&#0;`) is reported as not parsed. Before, the invalid character went into the merged file
+- `plugin\build.bat` works when the path of the user folder has spaces
+
 ## 1.3.0
 
 - `itemxl-cli check <mod folder>` checks a mod together with the game and the mods next to it and prints the report, without writing anything. The exit code is 1 when the mod has an error or a conflict

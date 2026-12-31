@@ -118,6 +118,9 @@ struct Value {
     std::shared_ptr<Value> op;     // Op: the tagged value
 
     static Value str(std::string v) { Value x; x.type = Str; x.s = std::move(v); return x; }
+    static Value integer(long long v) { Value x; x.type = Int; x.i = v; return x; }
+    static Value array(std::vector<Value> v = {}) { Value x; x.type = List; x.list = std::move(v); return x; }
+    static Value dict() { Value x; x.type = Dict; return x; }
     bool is_null() const { return type == Null; }
     bool is_map() const { return type == Dict; }
     bool is_list() const { return type == List; }
@@ -139,6 +142,9 @@ bool yaml_tag_known(const std::string& name);   // the project's tags, without "
 
 // ----- model -----
 
+using RecordKey = std::pair<std::string, std::string>;   // (tag, name)
+std::string record_name(const std::string& key);   // a delta names a record "Name", or "Name | file" for one copy
+
 struct DefFile {
     std::string path;   // depot path as the game spells it
     std::unique_ptr<Node> root;
@@ -155,7 +161,7 @@ struct Rec {
 
 struct Index {
     std::map<std::string, DefFile*> files;   // lower-case depot path -> file
-    std::map<std::pair<std::string, std::string>, std::vector<Rec>> rec;   // copies in load order
+    std::map<RecordKey, std::vector<Rec>> rec;   // copies in load order
     void build();
     std::vector<Rec>& get(const std::string& tag, const std::string& name) { return rec[{tag, name}]; }
     void sort(std::vector<Rec>& hits);
@@ -188,7 +194,10 @@ bool where_match(const Node& el, const Value& filter, std::string& error);
 void apply_delta(Index& index, const Value& delta, const std::string& mod, Ledger& led);
 // per-file delta of a whole-file override; records missing from the mod are kept (not deleted) and listed in
 // missing_in_mod if given, so a mod made for an older game patch cannot silently delete records added by a game update.
-Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::string>* missing_in_mod = nullptr);
+// Left out on purpose, and listed in removed instead: a card whose index another card of the mod has (the game finds
+// cards by index, two with the same one break the deck builder), and every record when the mod's file has none.
+Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::string>* missing_in_mod = nullptr,
+                 std::vector<RecordKey>* removed = nullptr);
 Value merge_file_deltas(const std::vector<std::pair<std::string, Value>>& per_file);
 
 // TweakXL syntax: $instances, tagged values -> ItemXL operations.
@@ -215,10 +224,10 @@ struct Catalog {
     std::set<std::string> item_attrs, item_children, stats, crafters, levels;
     explicit Catalog(const std::map<std::string, DefFile*>& files);
 };
-std::set<std::pair<std::string, std::string>> touched(const Value& delta);   // (tag, name) a delta names
+std::set<RecordKey> touched(const Value& delta);   // the records a delta names
 std::vector<std::string> validate(Index& index, const Catalog& cat,
-                                  const std::set<std::pair<std::string, std::string>>& records,
-                                  const std::map<std::pair<std::string, std::string>, std::string>& mod_of);
+                                  const std::set<RecordKey>& records,
+                                  const std::map<RecordKey, std::string>& mod_of);
 
 // ----- w3strings -----
 // The game's text files: read the tables, decode a text when it is asked for (w3strings.cpp).
@@ -363,8 +372,8 @@ std::string documents_folder();
 // message (also set when only a file next to the output's folders failed): for the log. keep: a file never removed
 bool move_output(const std::string& stage, const std::string& out_mod, const std::string& stamp_name,
                  const std::string& keep, std::string& message);
-// A key of an .ini file, read as a plain file (GetPrivateProfileString does not see it through MO2's
-// virtual file system, plain reads do); def without the file, the section or the key.
+// A key of an .ini file, read as a plain file (GetPrivateProfileString does not see files of a mod manager's
+// virtual file system); def without the file, the section or the key.
 std::string ini_value(const std::string& file, const std::string& section, const std::string& key,
                       const std::string& def);
 
@@ -442,11 +451,11 @@ struct LiveDelta {
     std::string xml;                  // "" when no record changed
     int records = 0;
     std::vector<std::string> names;   // "item 'Name'" per record in the delta
-    std::vector<std::pair<std::string, std::string>> keys;   // (tag, name) per record in the delta
+    std::vector<RecordKey> keys;      // per record in the delta
     std::string xml_plus;             // the same for the New Game Plus sets (items_plus, abilities_plus)
     int records_plus = 0;
     std::vector<std::string> names_plus;
-    std::vector<std::pair<std::string, std::string>> keys_plus;
+    std::vector<RecordKey> keys_plus;
     std::vector<std::string> notes;   // what waits for the next start
 };
 // game: the game's own version of a file the loaded output does not have (BuildResult::game_files); without it, every

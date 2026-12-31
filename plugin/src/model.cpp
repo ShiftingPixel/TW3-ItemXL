@@ -2,7 +2,7 @@
 //
 // A record is an element with a key attribute (name, or name_name for crafting schematics) that does not sit
 // inside another record. It is addressed as (tag, key). A delta is a mapping tag -> name -> spec; the spec
-// format is described in the README.
+// format is described in docs/modding (03-yaml-format.md, 04-operations.md).
 #include "itemxl.hpp"
 
 #include <algorithm>
@@ -44,6 +44,8 @@ std::pair<std::string, std::string> key_of(const Node& el) {
         if (auto* v = el.attr(k)) return {k, *v};
     return {"", ""};
 }
+
+std::string record_name(const std::string& key) { return key.substr(0, key.find(" | ")); }
 
 void records_of(DefFile& f, const std::function<void(Node*, Node*)>& fn) {
     std::function<void(Node*)> walk = [&](Node* parent) {
@@ -205,14 +207,9 @@ static std::string entry_key(const Node& el) {
 
 static std::set<std::string> keyed_tags(const Node& el) {
     std::map<std::string, std::vector<const Node*>> groups;
-    std::vector<std::string> order;
-    for (auto& c : el.children) {
-        if (!groups.count(c->tag)) order.push_back(c->tag);
-        groups[c->tag].push_back(c.get());
-    }
+    for (auto& c : el.children) groups[c->tag].push_back(c.get());
     std::set<std::string> out;
-    for (auto& t : order) {
-        auto& chs = groups[t];
+    for (auto& [t, chs] : groups) {
         bool all = std::all_of(chs.begin(), chs.end(), [](const Node* c) { return !entry_key(*c).empty() && c->children.empty(); });
         if (all && (chs.size() > 1 || ends_with(t, "_entry"))) out.insert(t);
     }
@@ -298,7 +295,8 @@ static void apply_keyed(Node& el, const std::string& tag, const Value& val, std:
                 else
                     el.children.push_back(std::move(n));
             }
-            Value rv; rv.type = Value::Dict; rv.map = rest;
+            Value rv = Value::dict();
+            rv.map = rest;
             led.write(with(name), mod, "set", to_json(rv));
         }
     }
@@ -593,13 +591,8 @@ std::vector<std::string> check_new_items(Index& index) {
         std::vector<std::string> missing;
         // an item with the tag NoShow is never shown (scabbards and other technical items): it needs no icon or name
         bool hidden = false;
-        if (Node* t = el->find("tags")) {
-            std::string tag;
-            for (char c : t->text + ",") {
-                if (c == ',') { hidden |= tag == "NoShow"; tag.clear(); }
-                else if (!std::isspace((unsigned char)c)) tag += c;
-            }
-        }
+        if (Node* t = el->find("tags"))
+            for (auto& tag : read_strings(*t, "tags")) hidden |= tag == "NoShow";
         for (auto* a : NEEDS) {
             if (hidden && std::string(a) != "category") continue;
             auto* v = el->attr(a);
@@ -610,9 +603,7 @@ std::vector<std::string> check_new_items(Index& index) {
         for (auto* c : EQUIPPED) equipped |= cat && *cat == c;
         auto* et = el->attr("equip_template");
         if (equipped && (!et || et->empty())) missing.push_back("equip_template");
-        if (!missing.empty()) {
-            out.push_back("new item '" + key_of(*el).second + "' has no " + join(missing, ", "));
-        }
+        if (!missing.empty()) out.push_back("new item '" + key_of(*el).second + "' has no " + join(missing, ", "));
     });
     return out;
 }
@@ -687,8 +678,7 @@ static Value resolve_from(Index& index, const std::string& tag, const Value& spe
     auto error = [&](const std::string& m) {                 // once, not per copy
         if (std::find(led.errors.begin(), led.errors.end(), m) == led.errors.end()) led.errors.push_back(m);
     };
-    Value out;
-    out.type = Value::Dict;
+    Value out = Value::dict();
     for (auto& kv : spec.map) {
         if (!has_from(kv.second)) { out.map.push_back(kv); continue; }
         Value val = kv.second;
@@ -715,8 +705,7 @@ static Value resolve_from(Index& index, const std::string& tag, const Value& spe
                 for (auto& s : read_strings(*child, kind)) got.push_back(Value::str(s));
             }
             if (!got.empty()) {
-                Value l;
-                l.type = Value::List;
+                Value l = Value::array();
                 l.list = lst(val.get(ft.second));
                 for (auto& g : got) l.list.push_back(g);
                 val.set(ft.second, l);
@@ -741,8 +730,7 @@ static void apply_extends(Index& index, const std::string& tag, const std::strin
         if (std::any_of(done.begin(), done.end(), [&](const Rec& d) { return d.el == r.el; })) continue;
         const std::string* oc = r.el->attr("on_conflict");
         if (!oc || lower(*oc) != "extend") continue;
-        Value part;
-        part.type = Value::Dict;
+        Value part = Value::dict();
         std::vector<std::string> lists;
         for (auto& kv : spec.map) {
             if (starts_with(kv.first, "$")) continue;
@@ -752,8 +740,7 @@ static void apply_extends(Index& index, const std::string& tag, const std::strin
                 if (k == "leaf" || k == "raw" || kv.first == "base_abilities") part.map.push_back(kv);
                 else if (k == "tags") {
                     if (!kv.second.is_map()) { part.map.push_back(kv); continue; }     // a whole new list
-                    Value only;
-                    only.type = Value::Dict;
+                    Value only = Value::dict();
                     for (auto& op : kv.second.map) if (op.first == "!remove") only.map.push_back(op);
                     if (!only.map.empty()) part.map.emplace_back(kv.first, only);
                 } else lists.push_back(kv.first);
@@ -859,8 +846,7 @@ bool where_match(const Node& el, const Value& w, std::string& err) {
 
 static void apply_where(Index& index, const std::string& tag, const std::string& label, const Value& spec,
                         const std::string& mod, Ledger& led) {
-    Value rest;
-    rest.type = Value::Dict;
+    Value rest = Value::dict();
     for (auto& kv : spec.map) if (kv.first != "$where") rest.map.push_back(kv);
     std::vector<std::string> names;
     std::string err;
@@ -1028,10 +1014,8 @@ static Value diff_keyed(const Node& v, const Node& m, const std::string& tag) {
         return nullptr;
     };
     auto old = entries(v), now = entries(m);
-    Value spec;
-    spec.type = Value::Dict;
-    Value added;
-    added.type = Value::List;
+    Value spec = Value::dict();
+    Value added = Value::array();
     for (auto& p : now) {
         if (find(old, p.first)) continue;
         Value e;
@@ -1045,8 +1029,7 @@ static Value diff_keyed(const Node& v, const Node& m, const std::string& tag) {
         added.list.push_back(e);
     }
     if (!added.list.empty()) spec.set("!append", added);
-    Value gone;
-    gone.type = Value::List;
+    Value gone = Value::array();
     for (auto& p : old) if (!find(now, p.first)) gone.list.push_back(Value::str(p.first));
     if (!gone.list.empty()) spec.set("!remove", gone);
     for (auto& p : old) {
@@ -1055,8 +1038,7 @@ static Value diff_keyed(const Node& v, const Node& m, const std::string& tag) {
         std::set<std::string> names;
         for (auto& a : p.second->attrs) names.insert(a.first);
         for (auto& a : n->attrs) names.insert(a.first);
-        Value patch;
-        patch.type = Value::Dict;
+        Value patch = Value::dict();
         for (auto& a : names) {
             const std::string* x = n->attr(a);
             const std::string* o = p.second->attr(a);
@@ -1071,8 +1053,7 @@ static Value diff_keyed(const Node& v, const Node& m, const std::string& tag) {
 static Value diff_record(const Node& v, const Node& m) {
     Value none;
     if (xml_canon(v) == xml_canon(m)) return none;
-    Value spec;
-    spec.type = Value::Dict;
+    Value spec = Value::dict();
     std::set<std::string> names;
     for (auto& a : v.attrs) names.insert(a.first);
     for (auto& a : m.attrs) names.insert(a.first);
@@ -1119,8 +1100,7 @@ static Value diff_record(const Node& v, const Node& m) {
         if (kind == "tags" || kind == "strings") {
             auto old = vc ? read_strings(*vc, kind) : std::vector<std::string>{};
             auto now = read_strings(*mc, kind);
-            Value op;
-            op.type = Value::Dict;
+            Value op = Value::dict();
             Value add, rem;
             add.type = rem.type = Value::List;
             for (auto& x : now) if (std::find(old.begin(), old.end(), x) == old.end()) add.list.push_back(Value::str(x));
@@ -1128,8 +1108,7 @@ static Value diff_record(const Node& v, const Node& m) {
             if (!add.list.empty()) op.set("!append", add);
             if (!rem.list.empty()) op.set("!remove", rem);
             if (op.map.empty()) {
-                Value all;
-                all.type = Value::List;
+                Value all = Value::array();
                 for (auto& x : now) all.list.push_back(Value::str(x));
                 op.set("!set", all);
             }
@@ -1138,8 +1117,7 @@ static Value diff_record(const Node& v, const Node& m) {
             std::string k = mkind != "leaf" ? mkind : kind;
             Counted old = (vc && !vc->children.empty()) ? read_counted(*vc, k) : Counted{};
             Counted now = read_counted(*mc, k);
-            Value op;
-            op.type = Value::Dict;
+            Value op = Value::dict();
             for (auto& p : now) {
                 auto it = std::find_if(old.begin(), old.end(), [&](auto& q) { return q.first == p.first; });
                 if (it == old.end() || it->second != p.second) op.set(p.first, numify(p.second));
@@ -1152,8 +1130,7 @@ static Value diff_record(const Node& v, const Node& m) {
             if (lost) {
                 spec.set(tag, one("!xml", xml_value(*mc)));
             } else {
-                Value op;
-                op.type = Value::Dict;
+                Value op = Value::dict();
                 for (auto& a : mc->attrs) {
                     const std::string* o = vc ? vc->attr(a.first) : nullptr;
                     if (!vc || !o || *o != a.second) op.set(a.first, numify(a.second));
@@ -1167,11 +1144,11 @@ static Value diff_record(const Node& v, const Node& m) {
     return spec;
 }
 
-Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::string>* missing_in_mod) {
-    using Key = std::pair<std::string, std::string>;
+Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::string>* missing_in_mod,
+                 std::vector<RecordKey>* removed) {
     struct Records {
-        std::vector<std::pair<Key, Node*>> list;               // in the file's order; of a name twice the last record
-        std::map<Key, size_t> at;
+        std::vector<std::pair<RecordKey, Node*>> list;           // in the file's order; of a name twice the last record
+        std::map<RecordKey, size_t> at;
         explicit Records(const DefFile& f) {
             records_of(const_cast<DefFile&>(f), [&](Node*, Node* e) {
                 auto [it, fresh] = at.try_emplace({e->tag, key_of(*e).second}, list.size());
@@ -1179,17 +1156,16 @@ Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::st
                 else list[it->second].second = e;
             });
         }
-        Node* find(const Key& k) const {
+        Node* find(const RecordKey& k) const {
             auto it = at.find(k);
             return it == at.end() ? nullptr : list[it->second].second;
         }
     };
     const Records before(vanilla), after(mod);
-    Value out;
-    out.type = Value::Dict;
+    Value out = Value::dict();
     auto put = [&](const std::string& tag, const std::string& name, Value v) {
         Value* t = out.get(tag);
-        if (!t) { Value m; m.type = Value::Dict; out.set(tag, m); t = out.get(tag); }
+        if (!t) { out.set(tag, Value::dict()); t = out.get(tag); }
         t->set(name, std::move(v));
     };
     for (auto& p : after.list) {
@@ -1204,9 +1180,17 @@ Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::st
         Value d = diff_record(*vel, *p.second);
         if (!d.is_null() && !(d.is_map() && d.map.empty())) put(p.first.first, p.first.second, d);
     }
-    if (missing_in_mod) {
-        for (auto& p : before.list)
-            if (!after.find(p.first)) missing_in_mod->push_back(p.first.first + " '" + p.first.second + "'");
+    std::set<std::string> card_indices;                      // of the mod's cards
+    for (auto& p : after.list)
+        if (const std::string* i = p.second->attr("index"); i && p.first.first == "card") card_indices.insert(trim(*i));
+    for (auto& p : before.list) {
+        if (after.find(p.first)) continue;
+        const std::string* i = p.first.first == "card" ? p.second->attr("index") : nullptr;
+        if (after.list.empty() || (i && card_indices.count(trim(*i)))) {
+            if (removed) removed->push_back(p.first);
+        } else if (missing_in_mod) {
+            missing_in_mod->push_back(p.first.first + " '" + p.first.second + "'");
+        }
     }
     return out;
 }
@@ -1214,7 +1198,7 @@ Value diff_files(const DefFile& vanilla, const DefFile& mod, std::vector<std::st
 Value merge_file_deltas(const std::vector<std::pair<std::string, Value>>& per_file) {
     struct Seen { std::string tag, name; std::vector<std::pair<std::string, Value>> variants; };
     std::vector<Seen> seen;
-    std::map<std::pair<std::string, std::string>, size_t> at;   // (tag, name) -> its place in seen
+    std::map<RecordKey, size_t> at;   // its place in seen
     for (auto& pf : per_file)
         for (auto& t : pf.second.map)
             for (auto& r : t.second.map) {
@@ -1222,11 +1206,10 @@ Value merge_file_deltas(const std::vector<std::pair<std::string, Value>>& per_fi
                 if (fresh) seen.push_back({t.first, r.first, {}});
                 seen[it->second].variants.emplace_back(pf.first, r.second);
             }
-    Value out;
-    out.type = Value::Dict;
+    Value out = Value::dict();
     for (auto& s : seen) {
         Value* t = out.get(s.tag);
-        if (!t) { Value m; m.type = Value::Dict; out.set(s.tag, m); t = out.get(s.tag); }
+        if (!t) { out.set(s.tag, Value::dict()); t = out.get(s.tag); }
         const Value& first = s.variants[0].second;
         bool same = std::all_of(s.variants.begin(), s.variants.end(), [&](auto& v) { return v.second == first; });
         bool has_file = first.is_map() && first.has("$file") && !first.get("$file")->text().empty();
@@ -1246,6 +1229,7 @@ bool yaml_tag_known(const std::string& name) {
     return false;
 }
 
+// Like lst, but nothing is a list with one empty entry.
 static std::vector<Value> as_list(const Value& v) { return v.is_list() ? v.list : std::vector<Value>{v}; }
 
 static Value normalize_value(const Value& v) {
@@ -1256,22 +1240,16 @@ static Value normalize_value(const Value& v) {
             if (inner.type == Value::Str) inner = yaml_resolve_scalar(inner.s);
             return one("!" + v.s, inner);
         }
-        Value l;
-        l.type = Value::List;
-        if (!inner.is_null()) l.list = as_list(inner);
-        else l.list = {Value()};
-        return one("!" + v.s, l);
+        return one("!" + v.s, Value::array(as_list(inner)));
     }
     if (v.is_list() && !v.list.empty() &&
         std::all_of(v.list.begin(), v.list.end(), [](const Value& x) { return x.type == Value::Op; })) {
-        Value out;
-        out.type = Value::Dict;
+        Value out = Value::dict();
         for (auto& x : v.list) {
             std::string k = "!" + x.s;
             Value* cur = out.get(k);
-            if (!cur) { Value l; l.type = Value::List; out.set(k, l); cur = out.get(k); }
-            Value inner = x.op ? *x.op : Value();
-            for (auto& e : as_list(inner)) cur->list.push_back(e);
+            if (!cur) { out.set(k, Value::array()); cur = out.get(k); }
+            for (auto& e : as_list(x.op ? *x.op : Value())) cur->list.push_back(e);
         }
         return out;
     }
@@ -1286,14 +1264,13 @@ static Value subst(const Value& v, const Map& env) {
     };
     auto py_str = [](const Value& x) {
         if (x.type == Value::Bool) return std::string(x.b ? "True" : "False");
-        if (x.type == Value::Float) { std::string j = to_json(x); return j; }
+        if (x.type == Value::Float) return to_json(x);
         return x.text();
     };
     auto sub_text = [&](const std::string& s) {
         std::string out;
-        auto begin = std::sregex_iterator(s.begin(), s.end(), var);
         size_t last = 0;
-        for (auto it = begin; it != std::sregex_iterator(); ++it) {
+        for (auto it = std::sregex_iterator(s.begin(), s.end(), var); it != std::sregex_iterator(); ++it) {
             out += s.substr(last, (size_t)it->position() - last);
             const Value* x = lookup((*it)[1].str());
             out += x ? py_str(*x) : it->str();
@@ -1309,14 +1286,12 @@ static Value subst(const Value& v, const Map& env) {
             return Value::str(sub_text(v.s));
         }
         case Value::Dict: {
-            Value out;
-            out.type = Value::Dict;
+            Value out = Value::dict();
             for (auto& kv : v.map) out.set(sub_text(kv.first), subst(kv.second, env));
             return out;
         }
         case Value::List: {
-            Value out;
-            out.type = Value::List;
+            Value out = Value::array();
             for (auto& x : v.list) out.list.push_back(subst(x, env));
             return out;
         }
@@ -1341,18 +1316,15 @@ std::string dollar_key_problem(const std::string& key, bool in_record) {
 }
 
 Value expand(const Value& delta) {
-    Value out;
-    out.type = Value::Dict;
+    Value out = Value::dict();
     for (auto& tkv : delta.map) {
         if (!tkv.second.is_map()) { out.set(tkv.first, tkv.second); continue; }
-        Value tgt;
-        tgt.type = Value::Dict;
+        Value tgt = Value::dict();
         for (auto& rkv : tkv.second.map) {
             std::vector<std::pair<std::string, Value>> variants{{rkv.first, rkv.second}};
             const Value& spec = rkv.second;
             if (spec.is_map() && spec.has("$instances")) {
-                Value body;
-                body.type = Value::Dict;
+                Value body = Value::dict();
                 for (auto& kv : spec.map) if (kv.first != "$instances") body.map.push_back(kv);
                 variants.clear();
                 for (auto& env : spec.get("$instances")->list) {
@@ -1377,37 +1349,24 @@ Value expand(const Value& delta) {
 // $sell / $loot / $recipe in an item: the records they need are made from them.
 
 static void add_loot(Value& loot, const std::string& item, const Value& where_in) {
-    Value where;
-    where.type = Value::Dict;
+    Value where = Value::dict();
     if (where_in.type == Value::Str) where.set(where_in.s, Value());
     else if (where_in.is_list()) for (auto& w : where_in.list) where.set(w.text(), Value());
     else if (where_in.is_map()) where = where_in;
     for (auto& kv : where.map) {
         Value entry;
         entry.set("name", Value::str(item));
-        Value one;
-        one.type = Value::Int;
-        one.i = 1;
-        entry.set("quantity_min", one);
-        entry.set("quantity_max", one);
+        entry.set("quantity_min", Value::integer(1));
+        entry.set("quantity_max", Value::integer(1));
         // the same in every list: always part of the hand-out, at any level (an added entry would take the values of
         // the list's first entry otherwise)
-        Value always, none;
-        always.type = none.type = Value::Int;
-        always.i = -1;
-        entry.set("chance", always);
-        entry.set("player_level_min", none);
-        entry.set("player_level_max", none);
+        entry.set("chance", Value::integer(-1));
+        entry.set("player_level_min", Value::integer(0));
+        entry.set("player_level_max", Value::integer(0));
         if (kv.second.is_map()) for (auto& a : kv.second.map) entry.set(a.first, a.second);
         Value* table = loot.get(kv.first);
         if (!table) {
-            Value app;
-            app.type = Value::List;
-            Value le;
-            le.set("!append", app);
-            Value t;
-            t.set("loot_entry", le);
-            loot.set(kv.first, t);
+            loot.set(kv.first, one("loot_entry", one("!append", Value::array())));
             table = loot.get(kv.first);
         }
         table->get("loot_entry")->get("!append")->list.push_back(entry);
@@ -1425,8 +1384,7 @@ Value shortcuts(Value& delta, const std::function<std::string(const std::string&
                 std::vector<std::pair<std::string, std::string>>* diagrams,
                 const std::function<bool(const std::string&, AlchemyLike&)>& alchemy_like,
                 std::vector<AlchemyMade>* alchemy, std::vector<std::string>* errors) {
-    Value extra;
-    extra.type = Value::Dict;
+    Value extra = Value::dict();
     Value* items = delta.get("item");
     if (!items || !items->is_map()) return extra;
     Value extra_items, schematics, loot, recipes;
@@ -1438,12 +1396,11 @@ Value shortcuts(Value& delta, const std::function<std::string(const std::string&
         return v;
     };
     auto get_or = [](const Value& m, const std::string& k, Value def) { const Value* v = m.get(k); return v ? *v : def; };
-    auto num = [](long long n) { Value v; v.type = Value::Int; v.i = n; return v; };
 
     for (auto& kv : items->map) {
         Value& spec = kv.second;
         if (!spec.is_map()) continue;
-        std::string name = kv.first.substr(0, kv.first.find(" | "));
+        std::string name = record_name(kv.first);
         for (const char* k : {"$sell", "$loot"})
             if (spec.has(k)) add_loot(loot, name, take(spec, k));
         if (spec.has("$alchemy")) {
@@ -1466,15 +1423,14 @@ Value shortcuts(Value& delta, const std::function<std::string(const std::string&
                 ri.set("localisation_key_name", Value::str(key));
                 if (a.has("price")) ri.set("price", *a.get("price"));
                 if (a.has("rarity")) {
-                    Value abl;
-                    abl.type = Value::List;
+                    Value abl = Value::array();
                     abl.list.push_back(Value::str(a.get("rarity")->text() + " _Stats"));
                     ri.set("base_abilities", abl);
                 }
                 extra_items.set(rname, ri);
                 auto rec = elem("recipe", {{"name_name", rname},
                                            {"type_name", get_or(a, "group", Value::str("itemxl_" + slug(name))).text()},
-                                           {"level", get_or(a, "level", num(1)).text()}, {"cookedItem_name", name},
+                                           {"level", get_or(a, "level", Value::integer(1)).text()}, {"cookedItem_name", name},
                                            {"cookedItemType", like.cooked_type},
                                            {"cookedItemQuantity", "1"},   // the game brews by the item's ammo, not this
                                            {"localisation_key_name", key}});
@@ -1497,7 +1453,7 @@ Value shortcuts(Value& delta, const std::function<std::string(const std::string&
         std::string sname = name + " schematic";
 
         auto it = elem("item", {{"name", sname}, {"category", "crafting_schematic"},
-                                {"price", get_or(r, "diagram_price", num(10)).text()}, {"weight", "0.1"},
+                                {"price", get_or(r, "diagram_price", Value::integer(10)).text()}, {"weight", "0.1"},
                                 {"stackable", "100"}});
         if (const Value* lk = spec.get("localisation_key_name"); lk && !lk->is_null() && !lk->text().empty())
             it->attrs.emplace_back("localisation_key_name", lk->text());
@@ -1521,9 +1477,9 @@ Value shortcuts(Value& delta, const std::function<std::string(const std::string&
 
         auto sc = elem("schematic", {{"name_name", sname}, {"craftedItem_name", name}, {"craftsmanLevel_name", level},
                                      {"craftsmanType_name", get_or(r, "crafter", Value::str("Smith")).text()},
-                                     {"price", get_or(r, "price", num(50)).text()}});
-        Value q = get_or(r, "quantity", num(1));
-        if (q != num(1)) sc->attrs.emplace_back("craftedItemQuantity", q.text());
+                                     {"price", get_or(r, "price", Value::integer(50)).text()}});
+        Value q = get_or(r, "quantity", Value::integer(1));
+        if (q != Value::integer(1)) sc->attrs.emplace_back("craftedItemQuantity", q.text());
         auto ing = elem("ingredients", {});
         if (const Value* ings = r.get("ingredients"); ings && ings->is_map())
             for (auto& i : ings->map) ing->children.push_back(elem("ingredient", {{"quantity", i.second.text()}, {"item_name", i.first}}));
@@ -1578,7 +1534,7 @@ void take_texts(Value& delta, Texts& sink, std::vector<TextAppend>* appends, con
             if (!spec.is_map() || !spec.has("$text")) continue;
             Value texts = *spec.get("$text");
             spec.map.erase(std::find_if(spec.map.begin(), spec.map.end(), [](auto& kv) { return kv.first == "$text"; }));
-            std::string name = rkv.first.substr(0, rkv.first.find(" | "));
+            std::string name = record_name(rkv.first);
             std::string base = slug(name);
             for (auto& f : texts.map) {
                 if (f.second.type == Value::Op) {
@@ -1778,16 +1734,14 @@ void alchemy_names(Index& index, const std::vector<AlchemyMade>& made, Texts& te
 }
 
 Value split_new(Index& index, Value& delta) {
-    Value made;
-    made.type = Value::Dict;
+    Value made = Value::dict();
     for (auto& tkv : delta.map) {
         if (!tkv.second.is_map()) continue;
-        Value recs;
-        recs.type = Value::Dict;
+        Value recs = Value::dict();
         auto& m = tkv.second.map;
         for (auto it = m.begin(); it != m.end();) {
             const Value& spec = it->second;
-            std::string name = it->first.substr(0, it->first.find(" | "));
+            std::string name = record_name(it->first);
             auto r = index.rec.find({tkv.first, name});
             bool exists = r != index.rec.end() && !r->second.empty();
             if (spec.is_map() && (spec.has("$base") || spec.has("$xml")) && !exists) {
@@ -1821,19 +1775,18 @@ Catalog::Catalog(const std::map<std::string, DefFile*>& files) {
         });
 }
 
-std::set<std::pair<std::string, std::string>> touched(const Value& delta) {
-    std::set<std::pair<std::string, std::string>> out;
+std::set<RecordKey> touched(const Value& delta) {
+    std::set<RecordKey> out;
     for (auto& t : delta.map)
         if (t.second.is_map())
             for (auto& r : t.second.map)
                 if (!(r.second.is_map() && r.second.has("$where")))     // a filter, not a record name
-                    out.insert({t.first, r.first.substr(0, r.first.find(" | "))});
+                    out.insert({t.first, record_name(r.first)});
     return out;
 }
 
-std::vector<std::string> validate(Index& index, const Catalog& cat,
-                                  const std::set<std::pair<std::string, std::string>>& records,
-                                  const std::map<std::pair<std::string, std::string>, std::string>& mod_of) {
+std::vector<std::string> validate(Index& index, const Catalog& cat, const std::set<RecordKey>& records,
+                                  const std::map<RecordKey, std::string>& mod_of) {
     std::vector<std::string> out;
     auto exists = [&](const std::string& tag, const std::string& name) {
         auto it = index.rec.find({tag, name});
@@ -1882,20 +1835,15 @@ std::vector<std::string> validate(Index& index, const Catalog& cat,
                 if (v && !v->empty() && !pr.second->count(*v))
                     out.push_back(who + ": " + pr.first + " '" + *v + "' is not one of " + join_set(*pr.second));
             }
-            if (Node* ing = el->find("ingredients"))
-                for (auto& c : ing->children) {
-                    auto* n = c->attr("item_name");
-                    if (n && !n->empty() && !exists("item", *n)) out.push_back(who + ": ingredient '" + *n + "' does not exist");
-                }
         } else if (tag == "recipe") {
             if (auto* ci = el->attr("cookedItem_name"); ci && !ci->empty() && !exists("item", *ci))
                 out.push_back(who + ": brewed item '" + *ci + "' does not exist");
-            if (Node* ing = el->find("ingredients"))
-                for (auto& c : ing->children) {
-                    auto* n = c->attr("item_name");
-                    if (n && !n->empty() && !exists("item", *n)) out.push_back(who + ": ingredient '" + *n + "' does not exist");
-                }
         }
+        if (Node* ing = tag == "schematic" || tag == "recipe" ? el->find("ingredients") : nullptr)
+            for (auto& c : ing->children) {
+                auto* n = c->attr("item_name");
+                if (n && !n->empty() && !exists("item", *n)) out.push_back(who + ": ingredient '" + *n + "' does not exist");
+            }
     }
     return out;
 }

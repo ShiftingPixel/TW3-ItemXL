@@ -118,7 +118,14 @@ and turns the difference into changes, which then go through the same load order
 report lists them as `[import]`.
 
 If such a file lacks records the game has (often a mod made for an older game version), ItemXL keeps the game's
-records and warns, instead of letting the old file delete them.
+records and warns, instead of letting the old file delete them. Two cases are clearly meant that way, so ItemXL
+leaves the records out as well and lists them in the report as `[remove]`:
+
+- **Gwent cards:** the mod gives the `index` of a missing card to another card. The game tells cards apart by their
+  `index`, and two cards with the same one break the deck selection.
+- **An empty file:** the mod's file has no records at all, for example to turn off a file of another mod's DLC.
+
+A change another mod makes to such a record has no effect.
 
 ## XML override
 

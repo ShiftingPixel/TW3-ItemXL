@@ -1,0 +1,5 @@
+card:
+  ballista2:         # modCards gives its index to another card: no effect, and no error
+    power: 7
+  horn:              # also a copy with on_conflict="extend" in the file modCards empties
+    power: 3

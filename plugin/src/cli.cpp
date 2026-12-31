@@ -375,7 +375,7 @@ static int cmd_build(int argc, char** argv, const std::string& game) {
     opt.game = game;
     opt.mods_dir = arg(argc, argv, "--mods", game + "\\Mods");
     opt.mods_settings = arg(argc, argv, "--settings");
-    opt.out_mod = arg(argc, argv, "--out", opt.mods_dir + "\\mod00000_ItemXL");
+    opt.out_mod = arg(argc, argv, "--out", opt.mods_dir + "\\" OUTPUT_MOD);
     opt.dlc_dir = arg(argc, argv, "--dlc");
     opt.tw3se_items = arg(argc, argv, "--tw3se-items");
     opt.force = flag(argc, argv, "--force");

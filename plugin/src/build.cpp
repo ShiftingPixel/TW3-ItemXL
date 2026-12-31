@@ -47,6 +47,9 @@ struct ModScan {
 
 std::string text_of(const Bytes& b) { return std::string(b.begin(), b.end()); }
 
+// a definition file of New Game Plus (items_plus, abilities_plus)
+bool is_plus(const DefFile& f) { return lower(f.path).find("_plus") != std::string::npos; }
+
 std::string stamp_line(const Found& f) {
     return f.path + "|" + std::to_string(f.size) + "|" + std::to_string(f.time) + "\n";
 }
@@ -205,7 +208,7 @@ BuildResult build(const BuildOptions& opt) {
     std::map<std::string, RawFile> raw;
     std::vector<std::vector<BundleEntry>> vanilla_entries;   // kept: $appearance looks through them again
     // The definition files are read and unpacked on several threads (a live build in the game: on its own, low
-    // priority thread only); what follows takes them in the same order as before, so the result is the same.
+    // priority thread only); what follows takes them in the bundles' order, so the threads do not change the result.
     const unsigned threads = opt.live ? 1 : build_threads();
     struct Job { size_t bi; const BundleEntry* e; Bytes data; bool ok = false; };
     std::vector<Job> jobs;
@@ -251,7 +254,7 @@ BuildResult build(const BuildOptions& opt) {
     lap("read");
     auto parse_set = [&](std::vector<std::unique_ptr<DefFile>>& store, std::map<std::string, DefFile*>& files,
                          bool note) {
-        // parsed on several threads, then taken in the map's order as before
+        // parsed on several threads, then taken in the map's order
         struct Parsed { const std::pair<const std::string, RawFile>* kv; std::unique_ptr<Node> root; std::string err;
                         int dropped = 0; };
         std::vector<Parsed> parsed;
@@ -303,8 +306,8 @@ BuildResult build(const BuildOptions& opt) {
     Ledger led;
     Texts texts;
 
-    std::set<std::pair<std::string, std::string>> named;          // records the YAML deltas name: checked at the end
-    std::map<std::pair<std::string, std::string>, std::string> named_by;
+    std::set<RecordKey> named;          // records the YAML deltas name: checked at the end
+    std::map<RecordKey, std::string> named_by;
 
     // The game's word for a diagram per language, from its own text files; read once, only when a $recipe needs it.
     std::map<std::string, std::string> prefixes;
@@ -317,7 +320,7 @@ BuildResult build(const BuildOptions& opt) {
             std::map<std::string, std::string> found;
             for (auto& kv : base) {
                 DefFile* f = kv.second;
-                if (f->rank != 0 || lower(f->path).find("_plus") != std::string::npos) continue;
+                if (f->rank != 0 || is_plus(*f)) continue;
                 records_of(*f, [&](Node*, Node* el) {
                     auto* cat = el->attr("category");
                     auto* key = el->attr("localisation_key_name");
@@ -336,6 +339,7 @@ BuildResult build(const BuildOptions& opt) {
     };
 
     std::vector<std::pair<std::string, Value>> steps;   // (mod, delta) in load order
+    std::vector<std::pair<std::string, Value>> removals;   // records whole-file overrides leave out on purpose
     std::vector<TextAppend> appends;                     // $text: {description: !append ...}
     std::vector<std::pair<std::string, std::string>> diagrams;   // (item, diagram) of each $recipe
     std::vector<AlchemyMade> alchemy;                            // the recipes of $alchemy
@@ -349,7 +353,7 @@ BuildResult build(const BuildOptions& opt) {
             for (bool want_plus : {false, true})            // the first one of the normal game wins
                 for (auto& kv : base) {
                     DefFile* f = kv.second;
-                    if ((lower(f->path).find("_plus") != std::string::npos) != want_plus) continue;
+                    if (is_plus(*f) != want_plus) continue;
                     records_of(*f, [&](Node*, Node* el) {
                         if (el->tag != "recipe") return;
                         const std::string* n = el->attr("name_name");
@@ -392,8 +396,7 @@ BuildResult build(const BuildOptions& opt) {
             Pending pd;
             pd.label = label;
             pd.rel = rel;
-            Value body;
-            body.type = Value::Dict;
+            Value body = Value::dict();
             for (auto& kv : d.map) {
                 if (kv.first == "$requires") pd.requires_ = kv.second;
                 else if (kv.first == "$after") pd.after = kv.second;
@@ -428,7 +431,19 @@ BuildResult build(const BuildOptions& opt) {
                 mf.path = e.name;
                 mf.root = std::move(root);
                 std::vector<std::string> missing;
-                Value d = diff_files(*v->second, mf, &missing);
+                std::vector<RecordKey> removed;
+                Value d = diff_files(*v->second, mf, &missing, &removed);
+                if (!removed.empty()) {
+                    Value gone;                            // only in this file: other copies of the name stay
+                    for (auto& k : removed) {
+                        if (!gone.has(k.first)) gone.set(k.first, Value::dict());
+                        gone.get(k.first)->set(k.second + " | " + v->second->path, Value());
+                    }
+                    removals.emplace_back(m, std::move(gone));
+                    report.push_back("[remove] " + m + ": " + e.name + ": " + std::to_string(removed.size()) +
+                                     " record(s) the mod replaces or leaves out on purpose (first: " +
+                                     removed[0].first + " '" + removed[0].second + "')");
+                }
                 if (!missing.empty())
                     warn.push_back(m + ": " + e.name + " lacks " + std::to_string(missing.size()) +
                                    " vanilla record(s) (first: " + missing[0] +
@@ -471,11 +486,12 @@ BuildResult build(const BuildOptions& opt) {
                 warn.push_back(m + ": itemxl\\files\\" + rel + ": the path is longer than 255 characters: ignored");
                 continue;
             }
-            for (auto& x : mod_files)   // two mods bring the same file: the later one wins, said in the report
-                if (lower(x.path) == lower(rel))
-                    warn.push_back(m + ": itemxl\\files\\" + rel + " replaces the file of " + x.mod);
-            mod_files.erase(std::remove_if(mod_files.begin(), mod_files.end(),
-                                           [&](const ModFile& x) { return lower(x.path) == lower(rel); }), mod_files.end());
+            auto same = std::find_if(mod_files.begin(), mod_files.end(),
+                                     [&](const ModFile& x) { return lower(x.path) == lrel; });
+            if (same != mod_files.end()) {   // two mods bring the same file: the later one wins, said in the report
+                warn.push_back(m + ": itemxl\\files\\" + rel + " replaces the file of " + same->mod);
+                mod_files.erase(same);
+            }
             mod_files.push_back({m, rel, f});
         }
     }
@@ -487,13 +503,13 @@ BuildResult build(const BuildOptions& opt) {
     // ----- the rules of the YAML files -----
     std::set<std::string> installed;                     // mods that are there and enabled
     for (auto& m : mods) installed.insert(lower(m));
-    std::set<std::pair<std::string, std::string>> new_names;   // records some YAML makes ($base / $xml)
+    std::set<RecordKey> new_names;   // records some YAML makes ($base / $xml)
     for (auto& pd : pending)
         for (auto& t : pd.doc.map)
             if (t.second.is_map())
                 for (auto& r : t.second.map)
                     if (r.second.is_map() && (r.second.has("$base") || r.second.has("$xml")))
-                        new_names.insert({t.first, r.first.substr(0, r.first.find(" | "))});
+                        new_names.insert({t.first, record_name(r.first)});
     // $if: {mod: X} installed and enabled; {item: X} / {ability: X} / ... the record exists (game or a YAML);
     // {not: ...}; {any: [...]}; a list or several keys: all of them
     std::function<bool(const Value&, std::string&)> holds = [&](const Value& c, std::string& err) -> bool {
@@ -582,8 +598,9 @@ BuildResult build(const BuildOptions& opt) {
             t.second.map = std::move(kept);
         }
         std::vector<std::string> sc_errors;
+        // $sell, $loot, $recipe and $alchemy become records of their own
         Value extra = shortcuts(doc, prefix, &diagrams, alchemy_like, &alchemy, &sc_errors);
-        for (auto& e : sc_errors) led.errors.push_back(pd.label + ": " + e);  // $sell / $loot / $recipe -> their own records
+        for (auto& e : sc_errors) led.errors.push_back(pd.label + ": " + e);
         for (const Value* dv : {&doc, &extra})
             for (auto& rid : touched(*dv)) { named.insert(rid); named_by.emplace(rid, pd.label); }
         take_texts(doc, texts, &appends, pd.label, &text_uses);
@@ -606,11 +623,11 @@ BuildResult build(const BuildOptions& opt) {
     {
         struct NewRec { std::string mod, tag, key, name, base; Value spec; bool done = false; };
         std::vector<NewRec> fresh;
-        std::set<std::pair<std::string, std::string>> waiting;
+        std::set<RecordKey> waiting;
         for (auto& st : made)
             for (auto& t : st.second.map)
                 for (auto& r : t.second.map) {
-                    NewRec n{st.first, t.first, r.first, r.first.substr(0, r.first.find(" | ")), "", r.second};
+                    NewRec n{st.first, t.first, r.first, record_name(r.first), "", r.second};
                     if (const Value* b = r.second.get("$base")) n.base = b->text();
                     waiting.insert({n.tag, n.name});
                     fresh.push_back(std::move(n));
@@ -636,6 +653,11 @@ BuildResult build(const BuildOptions& opt) {
     }
     for (auto& st : steps)
         if (!st.second.map.empty()) apply_delta(index, st.second, st.first, led);
+    // Last, so that another mod's change to such a record is no error: the record is not in the game either way.
+    for (auto& r : removals) {
+        Ledger quiet;                                      // two mods that leave out the same record agree
+        apply_delta(index, r.second, r.first, quiet);
+    }
     lap("apply");
     // the texts the game knows: content\*\<lang>.w3strings, the DLC folders, and the mods' own .w3strings (the
     // later mod first). The mods' text files are the ones their folders were listed with at the start: no mod is
@@ -677,7 +699,7 @@ BuildResult build(const BuildOptions& opt) {
     // translation into one language does not take the others away. (A new record has no texts of its own: the
     // languages left out show the English text.)
     if (!text_uses.empty()) {
-        std::map<std::pair<std::string, std::string>, Node*> before;     // (tag, name) -> the record as read
+        std::map<RecordKey, Node*> before;     // (tag, name) -> the record as read
         for (auto& kv : base)
             records_of(*kv.second, [&](Node*, Node* el) {
                 auto k = key_of(*el);
@@ -703,7 +725,7 @@ BuildResult build(const BuildOptions& opt) {
         // the game's recipe items with the kind they brew: the words their names start with
         std::map<std::string, std::string> type_of;                   // recipe name -> cookedItemType
         for (auto& kv : base) {
-            if (lower(kv.second->path).find("_plus") != std::string::npos) continue;
+            if (is_plus(*kv.second)) continue;
             records_of(*kv.second, [&](Node*, Node* el) {
                 const std::string* n = el->attr("name_name");
                 const std::string* t = el->attr("cookedItemType");
@@ -713,7 +735,7 @@ BuildResult build(const BuildOptions& opt) {
         std::vector<std::pair<std::string, std::string>> pages;
         std::set<std::string> seen;
         for (auto& kv : base) {
-            if (lower(kv.second->path).find("_plus") != std::string::npos) continue;
+            if (is_plus(*kv.second)) continue;
             records_of(*kv.second, [&](Node*, Node* el) {
                 const std::string* n = el->attr("name");
                 const std::string* k = el->attr("localisation_key_name");
@@ -800,12 +822,12 @@ BuildResult build(const BuildOptions& opt) {
             if (!root) {
                 warn.push_back("TW3SE: " + opt.tw3se_items + " not parsed (" + err + ")");
             } else {
-                std::set<std::pair<std::string, std::string>> mine;
+                std::set<RecordKey> mine;
                 for (auto& f : index.owned)
                     records_of(*f, [&](Node*, Node* el) {
                         if (el->tag == "item" || el->tag == "ability") mine.insert({el->tag, key_of(*el).second});
                     });
-                std::set<std::pair<std::string, std::string>> said;
+                std::set<RecordKey> said;
                 std::function<void(const Node&)> walk = [&](const Node& n) {
                     const std::string* nm = n.attr("name");
                     if ((n.tag == "item" || n.tag == "ability") && nm && mine.count({n.tag, *nm}) &&

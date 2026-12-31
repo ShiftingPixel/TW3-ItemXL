@@ -52,7 +52,7 @@ void take_appearances(Value& delta, std::vector<AppearanceReq>& out, const std::
         Value& spec = kv.second;
         if (!spec.is_map() || !spec.has("$appearance")) continue;
         auto it = std::find_if(spec.map.begin(), spec.map.end(), [](auto& p) { return p.first == "$appearance"; });
-        out.push_back({kv.first.substr(0, kv.first.find(" | ")), mod, it->second});
+        out.push_back({record_name(kv.first), mod, it->second});
         spec.map.erase(it);
     }
 }
@@ -85,9 +85,9 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
     for (auto& mf : files) by_path[lower(mf.path)] = &mf;
     // ----- the mods' own files; a .dds becomes .xbm + texture.cache entry -----
     for (auto& mf : files) {
+        if (icons.count(lower(mf.path))) continue;   // made below, per item
         Bytes data;
         if (!read_file(mf.disk, data)) { warn.push_back(mf.mod + ": cannot read " + mf.disk); continue; }
-        if (icons.count(lower(mf.path))) continue;   // made below, per item
         if (ends_with(lower(mf.path), ".dds")) {
             std::string xbm = mf.path.substr(0, mf.path.size() - 4) + ".xbm";
             TextureInfo info;
@@ -230,7 +230,7 @@ void build_appearances(Index& index, const std::vector<AppearanceReq>& reqs, con
         if (const Value* rp = r.spec.is_map() ? r.spec.get("replace") : nullptr; rp && rp->is_map())
             for (auto& kv : rp->map) replace[lower(kv.first)] = kv.second.text();
         const Value* cv = r.spec.is_map() ? r.spec.get("colors") : nullptr;
-        bool colors_off = cv && (cv->text() == "off" || cv->text() == "False");
+        bool colors_off = cv && (cv->text() == "off" || lower(cv->text()) == "false");   // YAML reads a plain off as false
         std::string name = appearance_name(r.item);
         if (!copy_template(r.mod, r.item, from, name, replace, colors_off)) continue;
         for (auto& h : hits) {

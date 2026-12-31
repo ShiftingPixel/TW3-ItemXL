@@ -9,7 +9,7 @@ Every build writes `<game>\Mods\mod00000_ItemXL\itemxl_report.txt`. It starts wi
 needs attention.
 
 ```
-ItemXL 1.3.0 build 2026-12-22 12:00:00  (0.6s)
+ItemXL 1.3.1 build 2026-12-31 12:00:00  (0.6s)
 TW3SE 1.4.8 (interface 31), game build 6b070671
 
 [import] modSomeOldMod: 12 records from whole-file overrides
@@ -30,6 +30,7 @@ files written: 5
 | Line | Meaning |
 |---|---|
 | `[import]` | a mod that replaces whole files, turned into changes ([more](08-load-order-and-compatibility.md#mods-that-replace-whole-files)) |
+| `[remove]` | records of the game such a mod [replaces or leaves out on purpose](08-load-order-and-compatibility.md#mods-that-replace-whole-files) |
 | `[delta]` | a YAML file and how many records it names |
 | `[if]` | a file or record skipped because its [`$if`](06-rules.md#if) does not hold |
 | `[after]` | an order set with [`$after`](06-rules.md#after) |
@@ -83,7 +84,7 @@ ItemXL shows these notices in the game, in English for every game language:
 `<game>\bin\x64_dx12\tw3se\tw3se.log` has ItemXL's lines, all starting with `[ItemXL]`:
 
 ```
-12:00:00.231 [ItemXL] ItemXL 1.3.0, TW3SE 1.4.8 (interface 31), game build 6b070671
+12:00:00.231 [ItemXL] ItemXL 1.3.1, TW3SE 1.4.8 (interface 31), game build 6b070671
 12:00:02.330 [ItemXL] vanilla: 605 definition files
 12:00:03.665 [ItemXL] built: 53 files, 0 conflicts, 0 errors (3.3s: ...)
 ```

@@ -115,6 +115,10 @@ struct Parser {
                     uint32_t cp = ent.size() > 1 && (ent[1] == 'x' || ent[1] == 'X')
                                       ? (uint32_t)std::strtoul(ent.c_str() + 2, nullptr, 16)
                                       : (uint32_t)std::strtoul(ent.c_str() + 1, nullptr, 10);
+                    if (!cp || cp > 0x10FFFF || (cp >= 0xD800 && cp < 0xE000)) {
+                        i = k;
+                        return fail("invalid character reference &" + ent + ";");
+                    }
                     append_utf8(out, cp);    // a character reference is not normalized
                 } else { i = k; return fail("unknown entity &" + ent + ";"); }
                 k = semi;
